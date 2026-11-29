@@ -27,6 +27,86 @@ export const PERMISSIONS = [
 
 export type Permission = (typeof PERMISSIONS)[number];
 
+
+export interface PermissionMeta {
+  label: string;
+  description: string;
+  category: "Users & Access" | "Catalog" | "Orders" | "System";
+}
+
+export const PERMISSION_DETAILS: Record<Permission, PermissionMeta> = {
+  "users:read": {
+    label: "View Users",
+    description: "View admin profiles, roles, and account status.",
+    category: "Users & Access",
+  },
+  "users:manage": {
+    label: "Manage Users",
+    description: "Create, edit, suspend, or remove admin accounts.",
+    category: "Users & Access",
+  },
+  "roles:manage": {
+    label: "Manage Roles",
+    description: "Assign roles and grant extra permissions to admins.",
+    category: "Users & Access",
+  },
+  "products:read": {
+    label: "View Products",
+    description: "Browse product listings, pricing, and details.",
+    category: "Catalog",
+  },
+  "products:write": {
+    label: "Create & Edit Products",
+    description: "Add new products and update existing product info.",
+    category: "Catalog",
+  },
+  "products:delete": {
+    label: "Delete Products",
+    description: "Permanently remove products from the catalog.",
+    category: "Catalog",
+  },
+  "inventory:read": {
+    label: "View Inventory",
+    description: "Check current stock levels and warehouse counts.",
+    category: "Catalog",
+  },
+  "inventory:adjust": {
+    label: "Adjust Stock",
+    description: "Manually increase, decrease, or restock item quantities.",
+    category: "Catalog",
+  },
+  "orders:read": {
+    label: "View Orders",
+    description: "Inspect customer orders, shipping status, and invoices.",
+    category: "Orders",
+  },
+  "orders:manage": {
+    label: "Manage Orders",
+    description: "Update order statuses, fulfillments, and tracking details.",
+    category: "Orders",
+  },
+  "orders:refund": {
+    label: "Issue Refunds",
+    description: "Process full or partial refunds on paid orders.",
+    category: "Orders",
+  },
+  "analytics:read": {
+    label: "View Analytics",
+    description: "Access sales reports, revenue charts, and store metrics.",
+    category: "System",
+  },
+  "settings:manage": {
+    label: "Manage Settings",
+    description: "Modify store configuration, payment, and tax settings.",
+    category: "System",
+  },
+  "audit:read": {
+    label: "View Audit Logs",
+    description: "Inspect system activity history and admin action logs.",
+    category: "System",
+  },
+};
+
 export const ROLE_PERMISSIONS: Record<AdminRole, Permission[]> = {
   superadmin: [...PERMISSIONS],
   inventory_manager: [
@@ -69,6 +149,13 @@ export function getEffectivePermissions(
   );
 
   return Array.from(new Set<Permission>([...base, ...extras]));
+}
+
+export function getPermissionDetailsList(permissions: readonly Permission[]) {
+  return permissions.map((key) => ({
+    key,
+    ...PERMISSION_DETAILS[key],
+  }));
 }
 
 export function hasPermission(

@@ -4,11 +4,9 @@
 import React, { useEffect, useState } from "react";
 import { ShieldPlus, X } from "lucide-react";
 import {
-  PERMISSIONS,
   ROLE_PERMISSIONS,
   ROLES,
   type AdminRole,
-  type Permission,
 } from "@/lib/iam";
 
 interface AddAdminUserModalProps {
@@ -20,6 +18,14 @@ interface AddAdminUserModalProps {
 
 const SELECTABLE_ROLES = ROLES.filter((r) => r !== "superadmin");
 
+const ROLE_DESCRIPTIONS: Record<AdminRole, string> = {
+  superadmin: "Full access across all modules, users, roles, and system settings.",
+  inventory_manager: "Manages products and stock levels by default.",
+  order_manager: "Handles order processing, fulfillment, and store analytics by default.",
+  viewer: "Read-only access to products, inventory, orders, and analytics.",
+  custom: "Starts with no default permissions; assign specific permissions after creation.",
+};
+
 export default function AddAdminUserModal({
   open,
   canGrantWildcard,
@@ -30,7 +36,6 @@ export default function AddAdminUserModal({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<AdminRole>("inventory_manager");
-  const [extraPerms, setExtraPerms] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,30 +56,6 @@ export default function AddAdminUserModal({
     : [...SELECTABLE_ROLES];
 
   const baseRolePerms = ROLE_PERMISSIONS[role] ?? [];
-  const baseRolePermSet = new Set<string>(baseRolePerms);
-
-  // Permissions not already covered by the selected role (no "*" wildcard)
-  const additionalAssignablePerms: string[] =
-    role === "superadmin"
-      ? []
-      : PERMISSIONS.filter((perm) => !baseRolePermSet.has(perm));
-
-  const handleRoleChange = (nextRole: AdminRole) => {
-    setRole(nextRole);
-    if (nextRole === "superadmin") {
-      setExtraPerms([]);
-      return;
-    }
-    const nextBase = new Set<string>(ROLE_PERMISSIONS[nextRole] ?? []);
-    // Drop any extra permissions that are now already included by the new role
-    setExtraPerms((prev) => prev.filter((perm) => !nextBase.has(perm)));
-  };
-
-  const toggleExtraPerm = (perm: string) => {
-    setExtraPerms((prev) =>
-      prev.includes(perm) ? prev.filter((item) => item !== perm) : [...prev, perm]
-    );
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,7 +71,7 @@ export default function AddAdminUserModal({
           email,
           password,
           role,
-          extraPermissions: role === "superadmin" ? [] : (extraPerms as Permission[]),
+          extraPermissions: [],
         }),
       });
 
@@ -105,7 +86,6 @@ export default function AddAdminUserModal({
       setEmail("");
       setPassword("");
       setRole("inventory_manager");
-      setExtraPerms([]);
       onCreated(createdEmail);
       onClose();
     } catch {
@@ -125,7 +105,7 @@ export default function AddAdminUserModal({
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-stone-100 pb-4">
           <div className="flex items-center gap-2.5">
             <div className="flex size-10 items-center justify-center rounded-xl bg-[#1C3516]/10 text-[#1C3516]">
@@ -139,7 +119,7 @@ export default function AddAdminUserModal({
                 Add Team Member
               </h2>
               <p className="text-xs text-stone-500">
-                Choose a base role and add extra permissions for this user
+                Assign a role. Extra permissions can be edited later.
               </p>
             </div>
           </div>
@@ -211,7 +191,7 @@ export default function AddAdminUserModal({
               </label>
               <select
                 value={role}
-                onChange={(e) => handleRoleChange(e.target.value as AdminRole)}
+                onChange={(e) => setRole(e.target.value as AdminRole)}
                 className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:border-[#1C3516] focus:outline-none"
               >
                 {availableRoles.map((r) => (
@@ -223,17 +203,17 @@ export default function AddAdminUserModal({
             </div>
           </div>
 
-          {/* Permissions inherited automatically from the selected role */}
-          <div>
-            <p className="mb-2 text-xs font-medium text-stone-700">
-              Included by Role ({baseRolePerms.length})
+          <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <p className="text-xs text-stone-600">{ROLE_DESCRIPTIONS[role]}</p>
+            <p className="mt-2 text-[11px] font-medium text-stone-500">
+              Default permissions included: {baseRolePerms.length}
             </p>
-            <div className="flex flex-wrap gap-1.5 rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
               {baseRolePerms.length > 0 ? (
                 baseRolePerms.map((perm) => (
                   <span
                     key={perm}
-                    className="rounded-md border border-stone-200 bg-white px-2.5 py-1 font-mono text-xs text-stone-700"
+                    className="rounded-md border border-stone-200 bg-white px-2 py-0.5 font-mono text-[11px] text-stone-700"
                   >
                     {perm}
                   </span>
@@ -245,50 +225,6 @@ export default function AddAdminUserModal({
               )}
             </div>
           </div>
-
-          {/* Extra permissions added specifically for this user */}
-          {role !== "superadmin" && (
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-medium text-stone-700">
-                  Extra Permissions for This User ({extraPerms.length} added)
-                </span>
-                {extraPerms.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setExtraPerms([])}
-                    className="text-xs text-stone-500 hover:text-stone-800"
-                  >
-                    Clear extra
-                  </button>
-                )}
-              </div>
-
-              <div className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-stone-200 bg-stone-50/70 p-3 sm:grid-cols-2">
-                {additionalAssignablePerms.map((perm) => {
-                  const checked = extraPerms.includes(perm);
-                  return (
-                    <label
-                      key={perm}
-                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-mono transition-colors ${
-                        checked
-                          ? "border-[#1C3516] bg-[#1C3516]/10 font-medium text-[#1C3516]"
-                          : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleExtraPerm(perm)}
-                        className="accent-[#1C3516]"
-                      />
-                      <span className="truncate">{perm}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           <div className="flex items-center justify-end gap-2.5 border-t border-stone-100 pt-4">
             <button
