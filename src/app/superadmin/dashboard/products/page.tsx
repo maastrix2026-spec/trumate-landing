@@ -2,12 +2,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useEffect, useState } from "react";
-import { Plus, Search, Trash2, Edit, Package, Layers } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Plus, Search, Trash2, Edit, Package, Layers, Lock } from "lucide-react";
+import { useAdminAuth } from "@/context/AdminAuthContext";
 import ProductModal from "./ProductModal";
 import { toast } from "sonner";
 
 export default function ProductsManagementPage() {
+  const { can, loading: authLoading } = useAdminAuth();
+
+  const canReadProducts = can("products:read");
+  const canWriteProducts = can("products:write");
+  const canDeleteProducts = can("products:delete");
+  const showActionsColumn = canWriteProducts || canDeleteProducts;
+
   const [products, setProducts] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -19,11 +27,17 @@ export default function ProductsManagementPage() {
   const [productToEdit, setProductToEdit] = useState<any | null>(null);
 
   // Fetch products and categories
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
+    if (!canReadProducts) {
+      setLoading(false);
+      return;
+    }
+
     try {
+      setLoading(true);
       const [prodRes, catRes] = await Promise.all([
-        fetch("/api/products"),
-        fetch("/api/categories")
+        fetch("/api/products", { cache: "no-store" }),
+        fetch("/api/categories", { cache: "no-store" }),
       ]);
       const prodJson = await prodRes.json();
       const catJson = await catRes.json();
@@ -35,16 +49,28 @@ export default function ProductsManagementPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [canReadProducts]);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    if (!authLoading) {
+      fetchData();
+    }
+  }, [authLoading, fetchData]);
 
   // Handle Save (Create or Update)
   const handleSaveProduct = async (productData: any) => {
-    const url = productToEdit ? `/api/products/${productToEdit._id}` : "/api/products";
-    const method = productToEdit ? "PUT" : "POST";
+    const isEditing = Boolean(productToEdit);
+    if (isEditing && !canWriteProducts) {
+      throw new Error("You do not have permission to update products.");
+    }
+    if (!isEditing && !canWriteProducts) {
+      throw new Error("You do not have permission to create products.");
+    }
+
+    const url = isEditing
+      ? `/api/products/${productToEdit._id}`
+      : "/api/products";
+    const method = isEditing ? "PUT" : "POST";
 
     const res = await fetch(url, {
       method,
@@ -53,21 +79,21 @@ export default function ProductsManagementPage() {
     });
 
     if (!res.ok) {
-      const errorJson = await res.json();
-      throw new Error(errorJson.message || "Failed to save product");
+      const errorJson = await res.json().catch(() => ({}));
+      throw new Error(errorJson.message || errorJson.error || "Failed to save product");
     }
 
-    if (method=="POST"){
-      toast.success("Product Created.")
-    }else{
-      toast.success("Product Updated.")
-    }
-
+    toast.success(method === "POST" ? "Product Created." : "Product Updated.");
     await fetchData();
   };
 
   // Handle Delete
   const handleDeleteProduct = (id: string) => {
+    if (!canDeleteProducts) {
+      toast.error("You do not have permission to delete products.");
+      return;
+    }
+
     toast("Are you sure you want to delete this product?", {
       duration: Infinity,
       action: {
@@ -76,22 +102,49 @@ export default function ProductsManagementPage() {
           try {
             const res = await fetch(`/api/products/${id}`, { method: "DELETE" });
 
-            if (!res.ok) throw new Error("Failed to delete product");
+            if (!res.ok) {
+              const errJson = await res.json().catch(() => ({}));
+              throw new Error(errJson.message || errJson.error || "Failed to delete product");
+            }
 
             toast.success("Product deleted successfully");
             setProducts((prev) => prev.filter((p) => p._id !== id));
-          } catch (err) {
+          } catch (err: any) {
             console.error("Delete error:", err);
-            toast.error("Could not delete product.");
+            toast.error(err?.message || "Could not delete product.");
           }
         },
       },
       cancel: {
         label: "Cancel",
-        onClick: () => { },
+        onClick: () => {},
       },
     });
   };
+
+  if (authLoading || loading) {
+    return (
+      <div className="p-4 sm:p-8 max-w-7xl mx-auto">
+        <div className="rounded-xl border border-gray-100 bg-white p-12 text-center text-gray-500 shadow-sm">
+          Loading inventory...
+        </div>
+      </div>
+    );
+  }
+
+  if (!canReadProducts) {
+    return (
+      <div className="p-4 sm:p-8 max-w-7xl mx-auto">
+        <div className="rounded-xl border border-gray-200 bg-white p-8 text-center shadow-sm">
+          <Lock className="w-8 h-8 mx-auto text-gray-400 mb-2" />
+          <h2 className="text-base font-semibold text-gray-900">Access Restricted</h2>
+          <p className="text-sm text-gray-500 mt-1">
+            You need the <code className="font-mono text-xs">products:read</code> permission to view products.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   const filteredProducts = products.filter((p) => {
     const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase());
@@ -108,25 +161,28 @@ export default function ProductsManagementPage() {
           <h1 className="text-2xl font-bold tracking-tight text-gray-900">Products Management</h1>
           <p className="text-sm text-gray-500">Manage inventory, update pricing, and view stock status by category.</p>
         </div>
-        <button
-          onClick={() => {
-            setProductToEdit(null);
-            setIsModalOpen(true);
-          }}
-          className="w-full sm:w-auto flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg text-sm font-medium transition shadow-sm"
-        >
-          <Plus className="w-4 h-4" /> Add Product
-        </button>
+        {canWriteProducts && (
+          <button
+            onClick={() => {
+              setProductToEdit(null);
+              setIsModalOpen(true);
+            }}
+            className="w-full sm:w-auto flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg text-sm font-medium transition shadow-sm"
+          >
+            <Plus className="w-4 h-4" /> Add Product
+          </button>
+        )}
       </div>
 
       {/* Category Filter Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
         <button
           onClick={() => setSelectedCategory("all")}
-          className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${selectedCategory === "all"
+          className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+            selectedCategory === "all"
               ? "bg-gray-900 text-white shadow-sm"
               : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
-            }`}
+          }`}
         >
           All Products ({products.length})
         </button>
@@ -136,10 +192,11 @@ export default function ProductsManagementPage() {
             <button
               key={cat._id}
               onClick={() => setSelectedCategory(cat._id)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${selectedCategory === cat._id
+              className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+                selectedCategory === cat._id
                   ? "bg-blue-600 text-white shadow-sm"
                   : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
-                }`}
+              }`}
             >
               <Layers className="w-3.5 h-3.5" />
               {cat.name} ({count})
@@ -167,9 +224,7 @@ export default function ProductsManagementPage() {
 
       {/* Products Table */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-        {loading ? (
-          <div className="p-12 text-center text-gray-500">Loading inventory...</div>
-        ) : filteredProducts.length === 0 ? (
+        {filteredProducts.length === 0 ? (
           <div className="p-12 text-center text-gray-500">
             <Package className="w-12 h-12 mx-auto text-gray-300 mb-2" />
             <p className="font-medium">No products found</p>
@@ -185,13 +240,18 @@ export default function ProductsManagementPage() {
                   <th className="py-3 px-6">Price (₹)</th>
                   <th className="py-3 px-6">Stock</th>
                   <th className="py-3 px-6">Status</th>
-                  <th className="py-3 px-6 text-right">Actions</th>
+                  {showActionsColumn && (
+                    <th className="py-3 px-6 text-right">Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 text-sm">
                 {filteredProducts.map((product) => {
-                  const matchedCat = categories.find((c) => c._id === (product.category?._id || product.category));
-                  const categoryName = product.category?.name || matchedCat?.name || "Uncategorized";
+                  const matchedCat = categories.find(
+                    (c) => c._id === (product.category?._id || product.category),
+                  );
+                  const categoryName =
+                    product.category?.name || matchedCat?.name || "Uncategorized";
 
                   return (
                     <tr key={product._id} className="hover:bg-gray-50/50 transition">
@@ -204,30 +264,41 @@ export default function ProductsManagementPage() {
                       <td className="py-4 px-6 text-gray-900 font-semibold">₹{product.price}</td>
                       <td className="py-4 px-6 text-gray-600">{product.stock} units</td>
                       <td className="py-4 px-6">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${product.status === "Published" ? "bg-green-50 text-green-700" : "bg-amber-50 text-amber-700"
-                          }`}>
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                            product.status === "Published"
+                              ? "bg-green-50 text-green-700"
+                              : "bg-amber-50 text-amber-700"
+                          }`}
+                        >
                           {product.status || "Published"}
                         </span>
                       </td>
-                      <td className="py-4 px-6 text-right space-x-1">
-                        <button
-                          onClick={() => {
-                            setProductToEdit(product);
-                            setIsModalOpen(true);
-                          }}
-                          className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
-                          title="Edit"
-                        >
-                          <Edit className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteProduct(product._id)}
-                          className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
+                      {showActionsColumn && (
+                        <td className="py-4 px-6 text-right space-x-1">
+                          {canWriteProducts && (
+                            <button
+                              onClick={() => {
+                                setProductToEdit(product);
+                                setIsModalOpen(true);
+                              }}
+                              className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                              title="Edit"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canDeleteProducts && (
+                            <button
+                              onClick={() => handleDeleteProduct(product._id)}
+                              className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
+                              title="Delete"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -238,13 +309,15 @@ export default function ProductsManagementPage() {
       </div>
 
       {/* Modal for Add / Edit */}
-      <ProductModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSave={handleSaveProduct}
-        productToEdit={productToEdit}
-        categories={categories}
-      />
+      {canWriteProducts && (
+        <ProductModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          onSave={handleSaveProduct}
+          productToEdit={productToEdit}
+          categories={categories}
+        />
+      )}
     </div>
   );
 }

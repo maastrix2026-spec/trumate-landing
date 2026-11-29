@@ -177,7 +177,7 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
   let targetIdForError: string | null = null;
 
   try {
-    const auth = await requirePermission("products:write");
+    const auth = await requirePermission("products:delete");
     if (!auth.ok) {
       return NextResponse.json(
         { success: false, error: auth.error },

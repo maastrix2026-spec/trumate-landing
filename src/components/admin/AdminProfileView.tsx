@@ -2,62 +2,102 @@
 
 import React, { useMemo, useState } from "react";
 import {
-  CheckCircle2,
-  KeyRound,
+  Check,
   Lock,
   Mail,
   RefreshCw,
-  Shield,
-  UserCheck,
+  ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { useAdminAuth } from "@/context/AdminAuthContext";
-import { PERMISSIONS, ROLE_PERMISSIONS, type Permission } from "@/lib/iam";
+import {
+  PERMISSION_DETAILS,
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
+  type AdminRole,
+  type Permission,
+  type PermissionMeta,
+} from "@/lib/iam";
 
-function groupPermissions(perms: readonly string[]) {
-  const groups = new Map<string, string[]>();
-  for (const perm of perms) {
-    const [domain] = perm.split(":");
-    const key = domain || "general";
-    const list = groups.get(key) ?? [];
-    list.push(perm);
-    groups.set(key, list);
-  }
-  return Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b));
+const CATEGORIES: PermissionMeta["category"][] = [
+  "Users & Access",
+  "Catalog",
+  "Orders",
+  "System",
+];
+
+const ROLE_LABELS: Record<AdminRole, string> = {
+  superadmin: "Super Admin",
+  inventory_manager: "Inventory Manager",
+  order_manager: "Order Manager",
+  viewer: "Viewer",
+  custom: "Custom Access",
+};
+
+const VALID_PERM_SET = new Set<string>(PERMISSIONS);
+
+function getInitials(name: string) {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
 }
 
 export default function AdminProfileView() {
   const { user, can, loading, refreshUser } = useAdminAuth();
   const [refreshing, setRefreshing] = useState(false);
+  const [filterMode, setFilterMode] = useState<"all" | "active">("all");
 
-  const effectiveSet = useMemo(
-    () => new Set<string>(user?.permissions ?? []),
-    [user?.permissions],
-  );
+  const effectiveSet = useMemo(() => {
+    const valid = (user?.permissions ?? []).filter((p): p is Permission =>
+      VALID_PERM_SET.has(p),
+    );
+    return new Set<Permission>(valid);
+  }, [user?.permissions]);
 
   const roleDefaultSet = useMemo(() => {
-    if (!user) return new Set<string>();
+    if (!user) return new Set<Permission>();
     if (user.role === "superadmin") {
-      return new Set<string>(PERMISSIONS);
+      return new Set<Permission>(PERMISSIONS);
     }
-    return new Set<string>(
-      (ROLE_PERMISSIONS as Record<string, readonly string[]>)[user.role] ?? [],
-    );
+    const defaults =
+      (ROLE_PERMISSIONS as Record<string, readonly Permission[]>)[user.role] ??
+      [];
+    return new Set<Permission>(defaults);
   }, [user]);
 
-  const extraGrantedPerms = useMemo(() => {
-    if (!user) return [];
-    return (user.permissions ?? []).filter((p) => !roleDefaultSet.has(p));
-  }, [user, roleDefaultSet]);
+  const extraCount = useMemo(() => {
+    let count = 0;
+    for (const perm of effectiveSet) {
+      if (!roleDefaultSet.has(perm)) count += 1;
+    }
+    return count;
+  }, [effectiveSet, roleDefaultSet]);
 
-  const groupedAssigned = useMemo(
-    () => groupPermissions(user?.permissions ?? []),
-    [user?.permissions],
-  );
+  const categorizedMatrix = useMemo(() => {
+    return CATEGORIES.map((category) => {
+      const allInCat = PERMISSIONS.filter(
+        (p) => PERMISSION_DETAILS[p].category === category,
+      );
+      const visible =
+        filterMode === "active"
+          ? allInCat.filter((p) => effectiveSet.has(p) || can(p))
+          : allInCat;
 
-  const groupedAllCatalog = useMemo(
-    () => groupPermissions(PERMISSIONS),
-    [],
-  );
+      const activeInCat = allInCat.filter(
+        (p) => effectiveSet.has(p) || can(p),
+      ).length;
+
+      return {
+        category,
+        items: visible,
+        activeCount: activeInCat,
+        totalCount: allInCat.length,
+      };
+    }).filter((group) => group.items.length > 0);
+  }, [filterMode, effectiveSet, can]);
 
   const handleRefreshSession = async () => {
     try {
@@ -70,222 +110,224 @@ export default function AdminProfileView() {
 
   if (loading) {
     return (
-      <div className="space-y-4 rounded-xl border border-zinc-200/90 bg-white p-6">
-        <div className="h-6 w-48 animate-pulse rounded bg-zinc-100" />
-        <div className="h-24 animate-pulse rounded-lg bg-zinc-100" />
+      <div className="space-y-4">
+        <div className="h-28 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+        <div className="h-72 animate-pulse rounded-2xl border border-stone-200 bg-white" />
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="rounded-xl border border-zinc-200/90 bg-white p-6 text-sm text-zinc-600">
+      <div className="rounded-2xl border border-stone-200 bg-white p-6 text-sm text-stone-600">
         No active admin session found. Please sign in again.
       </div>
     );
   }
 
+  const formattedRole =
+    ROLE_LABELS[user.role as AdminRole] ?? user.role.replace(/_/g, " ");
+
   return (
     <div className="space-y-6">
-      {/* Identity & Role Summary Card */}
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-zinc-200/90 bg-white p-6 shadow-2xs">
-        <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-teal-600/20 bg-teal-50 text-teal-700">
-            <UserCheck className="h-6 w-6" />
-          </div>
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-lg font-semibold tracking-tight text-zinc-900">
-                {user.name}
-              </h2>
-              <span className="rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 font-mono text-xs font-medium text-zinc-800">
-                {user.role}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-                <CheckCircle2 className="h-3 w-3" />
-                Active Session
-              </span>
+      {/* Top Identity & Access Summary Strip */}
+      <div className="rounded-2xl border border-stone-200/90 bg-white p-6 shadow-2xs">
+        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-4">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#1C3516] text-sm font-semibold tracking-wide text-white">
+              {getInitials(user.name) || "AD"}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-zinc-500">
-              <span className="inline-flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5 text-zinc-400" />
-                {user.email}
-              </span>
-              <span className="font-mono text-[11px] text-zinc-400">
-                ID: {user.id}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleRefreshSession}
-          disabled={refreshing}
-          className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 text-zinc-500 ${refreshing ? "animate-spin" : ""}`}
-          />
-          Sync permissions
-        </button>
-      </div>
-
-      {/* Quick Stats Row */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-zinc-200/90 bg-white p-4 shadow-2xs">
-          <p className="text-xs text-zinc-500">Assigned Role</p>
-          <p className="mt-1 font-mono text-base font-semibold text-zinc-900">
-            {user.role}
-          </p>
-          <p className="mt-0.5 text-[11px] text-zinc-400">
-            {user.role === "superadmin"
-              ? "Full system access across all permissions"
-              : `${roleDefaultSet.size} base permissions from role`}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-zinc-200/90 bg-white p-4 shadow-2xs">
-          <p className="text-xs text-zinc-500">Effective Permissions</p>
-          <p className="mt-1 font-mono text-base font-semibold text-teal-700 tabular-nums">
-            {user.permissions.length} / {PERMISSIONS.length}
-          </p>
-          <p className="mt-0.5 text-[11px] text-zinc-400">
-            Active capabilities in current session
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-zinc-200/90 bg-white p-4 shadow-2xs">
-          <p className="text-xs text-zinc-500">Extra Grant Overrides</p>
-          <p className="mt-1 font-mono text-base font-semibold text-zinc-900 tabular-nums">
-            {extraGrantedPerms.length}
-          </p>
-          <p className="mt-0.5 text-[11px] text-zinc-400">
-            Additional permissions beyond base role
-          </p>
-        </div>
-      </div>
-
-      {/* Assigned Permissions Grouped by Domain */}
-      <div className="rounded-xl border border-zinc-200/90 bg-white p-6 shadow-2xs">
-        <div className="mb-4 flex items-center justify-between border-b border-zinc-100 pb-4">
-          <div className="flex items-center gap-2">
-            <Shield className="h-4 w-4 text-teal-700" />
             <div>
-              <h3 className="text-sm font-semibold text-zinc-900">
-                Assigned Permissions
-              </h3>
-              <p className="text-xs text-zinc-500">
-                Grouped by resource module for your current account
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-tight text-stone-900">
+                  {user.name}
+                </h2>
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 bg-stone-50 px-2 py-0.5 text-xs font-medium text-stone-700">
+                  <ShieldCheck className="size-3.5 text-[#1C3516]" />
+                  {formattedRole}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                  <span className="size-1.5 rounded-full bg-emerald-600" />
+                  Active
+                </span>
+              </div>
+
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <Mail className="size-3.5 text-stone-400" />
+                  {user.email}
+                </span>
+                <span className="text-stone-300">•</span>
+                <span className="font-mono text-[11px] text-stone-400">
+                  {user.id}
+                </span>
+              </div>
             </div>
           </div>
-          <span className="rounded-md bg-zinc-100 px-2.5 py-1 font-mono text-xs text-zinc-700">
-            {user.permissions.length} active
-          </span>
+
+          <button
+            type="button"
+            onClick={handleRefreshSession}
+            disabled={refreshing}
+            className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-stone-700 transition-colors hover:border-stone-300 hover:bg-stone-50 disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`size-3.5 text-stone-500 ${refreshing ? "animate-spin" : ""}`}
+            />
+            Sync session
+          </button>
         </div>
 
-        {groupedAssigned.length === 0 ? (
-          <p className="py-6 text-center text-xs text-zinc-400">
-            No permissions assigned to this account.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {groupedAssigned.map(([domain, perms]) => (
-              <div
-                key={domain}
-                className="rounded-lg border border-zinc-200/80 bg-zinc-50/50 p-4"
-              >
-                <div className="mb-2.5 flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-700">
-                    {domain}
-                  </span>
-                  <span className="font-mono text-[11px] text-zinc-400">
-                    {perms.length}
+        {/* Inline Metadata Bar */}
+        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-stone-100 pt-4 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="text-stone-500">Role key:</span>
+            <code className="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[11px] text-stone-700">
+              {user.role}
+            </code>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-stone-500">Capabilities:</span>
+            <span className="font-semibold text-stone-900 tabular-nums">
+              {effectiveSet.size} of {PERMISSIONS.length} enabled
+            </span>
+          </div>
+
+          {extraCount > 0 && (
+            <div className="flex items-center gap-1.5 text-amber-800">
+              <Sparkles className="size-3.5 text-amber-600" />
+              <span className="font-medium">
+                +{extraCount} custom override{extraCount > 1 ? "s" : ""}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Unified Capabilities & Permissions Directory */}
+      <div className="rounded-2xl border border-stone-200/90 bg-white shadow-2xs">
+        <div className="flex flex-col justify-between gap-3 border-b border-stone-100 p-6 sm:flex-row sm:items-center">
+          <div>
+            <h3 className="text-base font-semibold text-stone-900">
+              Permissions & Capabilities
+            </h3>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Actions permitted on your account based on your role and custom
+              overrides.
+            </p>
+          </div>
+
+          {/* Segmented Filter Control */}
+          <div className="inline-flex rounded-xl border border-stone-200 bg-stone-50 p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setFilterMode("all")}
+              className={`cursor-pointer rounded-lg px-3 py-1.5 font-medium transition-all ${
+                filterMode === "all"
+                  ? "bg-white text-stone-900 shadow-2xs"
+                  : "text-stone-500 hover:text-stone-800"
+              }`}
+            >
+              All ({PERMISSIONS.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterMode("active")}
+              className={`cursor-pointer rounded-lg px-3 py-1.5 font-medium transition-all ${
+                filterMode === "active"
+                  ? "bg-white text-stone-900 shadow-2xs"
+                  : "text-stone-500 hover:text-stone-800"
+              }`}
+            >
+              Enabled ({effectiveSet.size})
+            </button>
+          </div>
+        </div>
+
+        <div className="divide-y divide-stone-100">
+          {categorizedMatrix.length === 0 ? (
+            <div className="p-10 text-center text-sm text-stone-500">
+              No active permissions assigned to this account.
+            </div>
+          ) : (
+            categorizedMatrix.map((group) => (
+              <section key={group.category} className="p-6">
+                <div className="mb-3.5 flex items-center justify-between">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                    {group.category}
+                  </h4>
+                  <span className="text-xs font-medium text-stone-400 tabular-nums">
+                    {group.activeCount}/{group.totalCount} active
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {perms.map((perm) => {
-                    const isExtra = !roleDefaultSet.has(perm);
+
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {group.items.map((perm) => {
+                    const meta = PERMISSION_DETAILS[perm];
+                    const allowed = effectiveSet.has(perm) || can(perm);
+                    const isExtra = allowed && !roleDefaultSet.has(perm);
+
                     return (
-                      <span
+                      <div
                         key={perm}
-                        className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs ${
-                          isExtra
-                            ? "border border-amber-300/80 bg-amber-50 font-medium text-amber-900"
-                            : "border border-zinc-200 bg-white text-zinc-800"
+                        className={`flex items-start justify-between gap-3 rounded-xl border p-3.5 transition-colors ${
+                          allowed
+                            ? "border-stone-200/90 bg-white"
+                            : "border-stone-100 bg-stone-50/60 opacity-65"
                         }`}
                       >
-                        <KeyRound className="h-3 w-3 text-teal-600" />
-                        {perm}
-                        {isExtra && (
-                          <span className="rounded bg-amber-200/70 px-1 py-0.2 font-sans text-[10px] font-semibold text-amber-900">
-                            extra
-                          </span>
-                        )}
-                      </span>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`text-sm font-medium ${
+                                allowed ? "text-stone-900" : "text-stone-500"
+                              }`}
+                            >
+                              {meta.label}
+                            </span>
+
+                            {isExtra && (
+                              <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                Extra Grant
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="text-xs leading-relaxed text-stone-500">
+                            {meta.description}
+                          </p>
+
+                          <code className="inline-block pt-0.5 font-mono text-[11px] text-stone-400">
+                            {perm}
+                          </code>
+                        </div>
+
+                        <div className="shrink-0 pt-0.5">
+                          {allowed ? (
+                            <span
+                              title="Granted"
+                              className="inline-flex size-6 items-center justify-center rounded-full bg-[#1C3516]/10 text-[#1C3516]"
+                            >
+                              <Check className="size-3.5 stroke-[2.5]" />
+                            </span>
+                          ) : (
+                            <span
+                              title="Restricted"
+                              className="inline-flex size-6 items-center justify-center rounded-full bg-stone-100 text-stone-400"
+                            >
+                              <Lock className="size-3" />
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Full Permission Matrix (Granted vs. Restricted) */}
-      <div className="rounded-xl border border-zinc-200/90 bg-white p-6 shadow-2xs">
-        <div className="mb-4 border-b border-zinc-100 pb-4">
-          <h3 className="text-sm font-semibold text-zinc-900">
-            Permission Access Matrix
-          </h3>
-          <p className="mt-0.5 text-xs text-zinc-500">
-            Complete catalog of application permissions and your live access status
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {groupedAllCatalog.map(([domain, perms]) => (
-            <div
-              key={domain}
-              className="rounded-lg border border-zinc-200/80 p-3.5"
-            >
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                {domain}
-              </p>
-              <ul className="space-y-1.5">
-                {perms.map((perm) => {
-                  const allowed =
-                    effectiveSet.has(perm) || can(perm as Permission);
-                  return (
-                    <li
-                      key={perm}
-                      className="flex items-center justify-between gap-2 text-xs"
-                    >
-                      <span
-                        className={`truncate font-mono ${
-                          allowed ? "text-zinc-800" : "text-zinc-400"
-                        }`}
-                      >
-                        {perm}
-                      </span>
-                      {allowed ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                          Allowed
-                        </span>
-                      ) : (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-400">
-                          <Lock className="h-2.5 w-2.5" />
-                          Locked
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+              </section>
+            ))
+          )}
         </div>
       </div>
     </div>
