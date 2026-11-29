@@ -94,7 +94,9 @@ function pickVariant(
 function priceLabel(p: Product): string {
   const variants = p.variants ?? [];
   if (variants.length > 0) {
-    const prices = variants.map((v) => v.price).filter((n) => typeof n === "number" && n > 0);
+    const prices = variants
+      .map((v) => v.price)
+      .filter((n) => typeof n === "number" && n > 0);
     if (prices.length > 1) {
       const min = Math.min(...prices);
       const max = Math.max(...prices);
@@ -263,6 +265,25 @@ function ProductDetail({ product }: { product: Product }) {
     return Array.from(new Set(all)).filter((src) => !failed.has(src));
   }, [product.image, product.gallery, variants, failed]);
 
+  const variantByImage = useMemo(() => {
+    const generic = new Set([product.image, ...(product.gallery ?? [])]);
+    const map = new Map<string, Variant>();
+    variants.forEach((v) => {
+      if (v.image && !generic.has(v.image) && !map.has(v.image)) {
+        map.set(v.image, v);
+      }
+    });
+    return map;
+  }, [variants, product.image, product.gallery]);
+
+  const imageLabels = useMemo(
+    () =>
+      Object.fromEntries(
+        Array.from(variantByImage, ([src, v]) => [src, v.label]),
+      ),
+    [variantByImage],
+  );
+
   const [activeSrc, setActiveSrc] = useState<string | null>(
     () => variant?.image || product.image || null,
   );
@@ -279,6 +300,12 @@ function ProductDetail({ product }: { product: Product }) {
     const url = new URL(window.location.href);
     url.searchParams.set("variant", v._id);
     window.history.replaceState(null, "", url);
+  };
+
+  const handleSelectImage = (src: string) => {
+    setActiveSrc(src);
+    const match = variantByImage.get(src);
+    if (match && match._id !== variant?._id) selectVariant(match);
   };
 
   /* Values that follow the selected variant, falling back to product-level fields */
@@ -310,7 +337,7 @@ function ProductDetail({ product }: { product: Product }) {
         ]
       : []),
     { label: "Availability", value: availability.label },
-    { label: "Pricing", value: price ? "Per unit," : "On request" },
+    { label: "Pricing", value: price ? "Per unit" : "On request" },
   ];
 
   return (
@@ -321,8 +348,9 @@ function ProductDetail({ product }: { product: Product }) {
           live={live}
           images={images}
           current={currentSrc}
-          onSelect={setActiveSrc}
+          onSelect={handleSelectImage}
           onFail={markFailed}
+          labels={imageLabels}
         />
 
         <div>
@@ -546,6 +574,7 @@ function Gallery({
   current,
   onSelect,
   onFail,
+  labels,
 }: {
   name: string;
   live: boolean;
@@ -553,6 +582,7 @@ function Gallery({
   current?: string;
   onSelect: (src: string) => void;
   onFail: (src: string) => void;
+  labels?: Record<string, string>;
 }) {
   return (
     <div className="lg:sticky lg:top-24 lg:self-start">
@@ -610,6 +640,11 @@ function Gallery({
                     sizes="100px"
                     className="object-contain p-1.5 mix-blend-multiply"
                   />
+                  {labels?.[src] && (
+                    <span className="absolute inset-x-0 bottom-0 truncate bg-white/90 px-1 py-0.5 text-center text-[10px] font-medium text-stone-700">
+                      {labels[src]}
+                    </span>
+                  )}
                 </button>
               </li>
             );
