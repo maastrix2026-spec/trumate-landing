@@ -68,7 +68,8 @@ const PAGE_SIZE = 12;
 const inr = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
-  maximumFractionDigits: 0,
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
 });
 
 const categorySlug = (p: Product) =>
@@ -736,7 +737,8 @@ function PriceField({
       <input
         type="number"
         min="0"
-        inputMode="numeric"
+        step="any"
+        inputMode="decimal"
         aria-label={label}
         placeholder={placeholder}
         value={value}
