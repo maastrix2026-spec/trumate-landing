@@ -7,30 +7,49 @@ if (!MONGODB_URI) {
   throw new Error("Please define the MONGODB_URI environment variable.");
 }
 
-let cached = (global as any).mongoose;
-
-if (!cached) {
-  cached = (global as any).mongoose = { conn: null, promise: null };
+interface MongooseCache {
+  conn: typeof mongoose | null;
+  promise: Promise<typeof mongoose> | null;
 }
 
-async function connectDB() {
-  if (cached.conn) {
+const globalForMongoose = globalThis as typeof globalThis & {
+  _mongooseCache?: MongooseCache;
+};
+
+const cached: MongooseCache = globalForMongoose._mongooseCache ?? {
+  conn: null,
+  promise: null,
+};
+
+globalForMongoose._mongooseCache = cached;
+
+export default async function connectDB() {
+  if (cached.conn && mongoose.connection.readyState === 1) {
     return cached.conn;
   }
 
   if (!cached.promise) {
-    const opts = {
+    const opts: mongoose.ConnectOptions = {
       bufferCommands: false,
-      family: 4, 
+      family: 4,
       dbName: "trumate_db",
+      maxPoolSize: 10,
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 20000,
     };
 
-    console.log("🔄 Connecting to MongoDB (Standard URI)...");
+    if (process.env.NODE_ENV !== "production") {
+      console.log("🔄 Connecting to MongoDB...");
+    }
 
-    cached.promise = mongoose.connect(MONGODB_URI!, opts).then((mongooseInstance) => {
-      console.log("✅ MongoDB Connected Successfully!");
-      return mongooseInstance;
-    });
+    cached.promise = mongoose
+      .connect(MONGODB_URI!, opts)
+      .then((mongooseInstance) => {
+        if (process.env.NODE_ENV !== "production") {
+          console.log("✅ MongoDB Connected Successfully!");
+        }
+        return mongooseInstance;
+      });
   }
 
   try {
@@ -43,5 +62,3 @@ async function connectDB() {
 
   return cached.conn;
 }
-
-export default connectDB;
