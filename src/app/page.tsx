@@ -23,7 +23,7 @@ export default function Home() {
       <TestimonialsSection />
       <DownloadAppSection />
       <FAQSection />
-     <NewYearOverlay config={newYearPluginConfig} />
+     {/* <NewYearOverlay config={newYearPluginConfig} /> */}
       <Footer />
     </div>
   );
