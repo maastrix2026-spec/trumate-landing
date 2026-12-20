@@ -1,14 +1,117 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Menu, X, ArrowRight, ShoppingBag } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Menu, X, ArrowRight, ShoppingBag, User } from "lucide-react";
 import Image from "next/image";
 import { useCart } from "@/components/cart/CartProvider";
 import { openCartDrawer } from "./cart/CartDrawer";
 
+export type SessionUser = {
+    id?: string;
+    name?: string;
+    email?: string;
+};
+
+type AuthSnapshot = {
+    user: SessionUser | null;
+    resolved: boolean;
+};
+
+const USER_CACHE_KEY = "trumate_user_cache_v1";
+const AUTH_CACHE_EVENT = "trumate:auth-cache";
+
+const SERVER_SNAPSHOT: AuthSnapshot = {
+    user: null,
+    resolved: false,
+};
+
+let clientSnapshot: AuthSnapshot | null = null;
+const listeners = new Set<() => void>();
+
+function emitAuthChange() {
+    listeners.forEach((listener) => listener());
+}
+
+function readPersistedUser(): SessionUser | null | undefined {
+    if (typeof window === "undefined") return undefined;
+    try {
+        const raw = window.localStorage.getItem(USER_CACHE_KEY);
+        if (!raw) return undefined;
+        return JSON.parse(raw) as SessionUser | null;
+    } catch {
+        return undefined;
+    }
+}
+
+function getClientSnapshot(): AuthSnapshot {
+    if (clientSnapshot !== null) return clientSnapshot;
+    const cached = readPersistedUser();
+    clientSnapshot =
+        cached !== undefined
+            ? { user: cached, resolved: true }
+            : { user: null, resolved: false };
+    return clientSnapshot;
+}
+
+function subscribeAuth(listener: () => void) {
+    listeners.add(listener);
+
+    const handleStorage = (e: StorageEvent) => {
+        if (e.key && e.key !== USER_CACHE_KEY) return;
+        const cached = readPersistedUser();
+        clientSnapshot =
+            cached !== undefined
+                ? { user: cached, resolved: true }
+                : { user: null, resolved: true };
+        listener();
+    };
+
+    if (typeof window !== "undefined") {
+        window.addEventListener(AUTH_CACHE_EVENT, listener);
+        window.addEventListener("storage", handleStorage);
+    }
+
+    return () => {
+        listeners.delete(listener);
+        if (typeof window !== "undefined") {
+            window.removeEventListener(AUTH_CACHE_EVENT, listener);
+            window.removeEventListener("storage", handleStorage);
+        }
+    };
+}
+
+export function setCachedSessionUser(user: SessionUser | null) {
+    clientSnapshot = { user, resolved: true };
+    if (typeof window !== "undefined") {
+        try {
+            if (user) {
+                window.localStorage.setItem(USER_CACHE_KEY, JSON.stringify(user));
+            } else {
+                window.localStorage.removeItem(USER_CACHE_KEY);
+            }
+            window.dispatchEvent(new Event(AUTH_CACHE_EVENT));
+        } catch {
+            // Ignore storage quota/privacy errors
+        }
+    }
+    emitAuthChange();
+}
+
+function getInitial(user: SessionUser | null): string {
+    const source = user?.name?.trim() || user?.email?.trim() || "";
+    return source ? source[0].toUpperCase() : "U";
+}
+
 export default function Header() {
+    const pathname = usePathname();
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const { user, resolved: authResolved } = useSyncExternalStore(
+        subscribeAuth,
+        getClientSnapshot,
+        () => SERVER_SNAPSHOT
+    );
     const { totalItems } = useCart();
 
     const navLinks = [
@@ -19,16 +122,57 @@ export default function Header() {
         { name: "CONTACT", href: "/contact" },
     ];
 
+    useEffect(() => {
+        const controller = new AbortController();
+
+        fetch("/api/auth/me", {
+            cache: "no-store",
+            signal: controller.signal,
+        })
+            .then(async (res) => {
+                if (res.status === 401 || res.status === 403) {
+                    return { user: null, authoritative: true };
+                }
+                if (!res.ok) {
+                    return {
+                        user: getClientSnapshot().user,
+                        authoritative: false,
+                    };
+                }
+                const data = (await res.json()) as { user?: SessionUser | null };
+                return { user: data?.user ?? null, authoritative: true };
+            })
+            .then(({ user: nextUser, authoritative }) => {
+                if (controller.signal.aborted) return;
+                if (authoritative) {
+                    setCachedSessionUser(nextUser);
+                } else {
+                    clientSnapshot = { user: nextUser, resolved: true };
+                    emitAuthChange();
+                }
+            })
+            .catch((err: unknown) => {
+                if ((err as { name?: string })?.name !== "AbortError") {
+                    clientSnapshot = {
+                        user: getClientSnapshot().user,
+                        resolved: true,
+                    };
+                    emitAuthChange();
+                }
+            });
+
+        return () => controller.abort();
+    }, [pathname]);
+
     const badgeLabel = totalItems > 99 ? "99+" : String(totalItems);
+    const initial = getInitial(user);
+    const loginHref =
+        pathname && pathname !== "/login" && pathname !== "/register"
+            ? `/login?next=${encodeURIComponent(pathname)}`
+            : "/login";
 
     return (
         <header className="w-full bg-[#FAF9F5] border-b border-stone-200/60 sticky top-0 z-50 shadow-xs">
-            {/* Top Announcement Bar */}
-            {/* <div className="bg-[#1C3516] py-2 text-center text-[10px] md:text-xs font-medium tracking-[0.2em] text-amber-100 px-4">
-                FREE SHIPPING ABOVE ₹499 &nbsp;|&nbsp; USE CODE <span className="underline font-semibold">WELCOME10</span> FOR 10% OFF
-            </div> */}
-
-            {/* Main Header Container */}
             <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-3 md:px-8">
                 {/* Logo */}
                 <Link href="/" className="flex shrink-0 items-center py-1">
@@ -56,8 +200,40 @@ export default function Header() {
                     ))}
                 </nav>
 
-                {/* Right Actions (Cart + Mobile Menu Toggle) */}
-                <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+                {/* Right Actions (Account + Cart + Mobile Menu Toggle) */}
+                <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+                    {user ? (
+                        <Link
+                            href="/profile"
+                            onClick={() => setMobileMenuOpen(false)}
+                            aria-label={`Open profile for ${user.name || user.email || "account"}`}
+                            title={user.name || user.email || "Profile"}
+                            className="group inline-flex h-10.5 items-center gap-2 rounded-full border border-stone-300/80 bg-white pl-1.5 pr-3 text-stone-800 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-[#1C3516]/40 hover:bg-[#1C3516] hover:text-[#FAF9F5] active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1C3516]"
+                        >
+                            <span className="flex size-7.5 items-center justify-center rounded-full bg-[#1C3516] text-xs font-semibold text-amber-50 transition-colors group-hover:bg-amber-100 group-hover:text-[#1C3516]">
+                                {initial}
+                            </span>
+                            <span className="hidden md:inline max-w-24 truncate text-[11px] font-semibold tracking-[0.12em]">
+                                {user.name?.split(" ")[0] || "Account"}
+                            </span>
+                        </Link>
+                    ) : !authResolved ? (
+                        <div
+                            aria-hidden="true"
+                            className="h-10.5 w-20 rounded-full border border-stone-200 bg-stone-100/80 animate-pulse"
+                        />
+                    ) : (
+                        <Link
+                            href={loginHref}
+                            onClick={() => setMobileMenuOpen(false)}
+                            aria-label="Log in"
+                            className="inline-flex h-10.5 items-center gap-1.5 rounded-full border border-stone-300/80 bg-white px-3.5 text-[11px] font-semibold tracking-[0.14em] uppercase text-stone-800 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-[#1C3516]/40 hover:bg-[#1C3516] hover:text-[#FAF9F5] active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1C3516]"
+                        >
+                            <User className="size-4" strokeWidth={1.75} />
+                            <span>Login</span>
+                        </Link>
+                    )}
+
                     <button
                         type="button"
                         onClick={() => {
