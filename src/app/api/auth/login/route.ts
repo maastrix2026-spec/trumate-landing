@@ -1,88 +1,38 @@
-import { NextRequest, NextResponse } from "next/server";
-import AdminUser from "@/models/AdminUser";
-import {
-  createSessionToken,
-  getSessionCookieOptions,
-  SESSION_COOKIE_NAME,
-  verifyPassword,
-} from "@/lib/auth";
-import { getEffectivePermissions } from "@/lib/iam";
-import { recordAuditLog } from "@/lib/audit";
+import { NextResponse } from "next/server";
 import connectDB from "@/lib/db";
+import User from "@/models/User";
+import {
+  createUserSessionToken,
+  getUserSessionCookieOptions,
+  verifyUserPassword,
+} from "@/lib/user-auth";
 
-export async function POST(req: NextRequest) {
-  let attemptedEmail = "unknown@trumategroup.com";
-
+export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const email =
-      typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    const password = typeof body?.password === "string" ? body.password : "";
-    if (email) {
-      attemptedEmail = email;
-    }
+    const email = String(body?.email ?? "").trim().toLowerCase();
+    const password = String(body?.password ?? "");
 
     if (!email || !password) {
       return NextResponse.json(
-        { success: false, message: "Email and password are required" },
+        { error: "Email and password are required." },
         { status: 400 },
       );
     }
 
     await connectDB();
 
-    const user = await AdminUser.findOne({ email }).select("+passwordHash");
-    if (
-      !user ||
-      !user.passwordHash ||
-      !verifyPassword(password, user.passwordHash)
-    ) {
-      await recordAuditLog({
-        req,
-        actor: {
-          id: user ? String(user._id) : null,
-          email,
-          name: user?.name || email,
-          role: user?.role || "unknown",
-        },
-        action: "auth.login",
-        outcome: "failure",
-        statusCode: 401,
-        errorMessage: "Invalid email or password",
-        targetType: "Session",
-        targetId: user ? String(user._id) : null,
-        targetLabel: email,
-      });
-
+    const user = await User.findOne({ email }).select("+passwordHash");
+    if (!user || !verifyUserPassword(password, user.passwordHash)) {
       return NextResponse.json(
-        { success: false, message: "Invalid email or password" },
+        { error: "Invalid email or password." },
         { status: 401 },
       );
     }
 
-    if (!user.isActive) {
-      await recordAuditLog({
-        req,
-        actor: {
-          id: String(user._id),
-          email: user.email,
-          name: user.name,
-          role: user.role,
-        },
-        action: "auth.login",
-        outcome: "denied",
-        statusCode: 403,
-        errorMessage: "Account is disabled",
-        targetType: "Session",
-        targetId: String(user._id),
-        targetLabel: user.email,
-      });
-
+    if (user.status === "suspended") {
       return NextResponse.json(
-        {
-          success: false,
-          message: "Account is disabled. Contact an administrator.",
-        },
+        { error: "Your account is suspended. Please contact support." },
         { status: 403 },
       );
     }
@@ -90,67 +40,28 @@ export async function POST(req: NextRequest) {
     user.lastLoginAt = new Date();
     await user.save();
 
-    const effectivePermissions = getEffectivePermissions(
-      user.role,
-      user.extraPermissions ?? [],
-    );
-
-    await recordAuditLog({
-      req,
-      actor: {
-        id: String(user._id),
-        email: user.email,
-        name: user.name,
-        role: user.role,
-      },
-      action: "auth.login",
-      outcome: "success",
-      statusCode: 200,
-      targetType: "Session",
-      targetId: String(user._id),
-      targetLabel: user.email,
-      after: {
-        lastLoginAt: user.lastLoginAt,
-        role: user.role,
-      },
-    });
-
-    const token = createSessionToken(String(user._id));
+    const token = createUserSessionToken(String(user._id));
     const res = NextResponse.json({
-      success: true,
       user: {
         id: String(user._id),
         name: user.name,
         email: user.email,
-        role: user.role,
-        extraPermissions: user.extraPermissions ?? [],
-        permissions: effectivePermissions,
+        phone: user.phone ?? "",
+        profilePhotoUrl: user.profilePhotoUrl ?? "",
+        status: user.status,
+        emailVerified: user.emailVerified,
+        addresses: user.addresses ?? [],
       },
     });
 
-    res.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions());
+    res.cookies.set(
+      "trumate_user_session",
+      token,
+      getUserSessionCookieOptions(),
+    );
     return res;
   } catch (err) {
     console.error("Login error:", err);
-    await recordAuditLog({
-      req,
-      actor: {
-        id: null,
-        email: attemptedEmail,
-        name: attemptedEmail,
-        role: "unknown",
-      },
-      action: "auth.login",
-      outcome: "failure",
-      statusCode: 500,
-      errorMessage: err instanceof Error ? err.message : "Unable to process login",
-      targetType: "Session",
-      targetLabel: attemptedEmail,
-    });
-
-    return NextResponse.json(
-      { success: false, message: "Unable to process login" },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Login failed." }, { status: 500 });
   }
 }
