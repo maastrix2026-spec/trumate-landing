@@ -7,13 +7,14 @@ import {
   Package,
   Layers,
   ShoppingCart,
+  ClipboardList,
+  Users,
   MessageSquare,
   Mail,
   UsersRound,
   ScrollText,
   ExternalLink,
   LogOut,
-  ShieldCheck,
   BadgeCheck,
 } from "lucide-react";
 import { useAdminAuth } from "@/context/AdminAuthContext";
@@ -46,6 +47,20 @@ const navItems: NavItem[] = [
     href: "/superadmin/dashboard/categories",
     icon: Layers,
     requiredPermission: "products:read",
+    section: "main",
+  },
+  {
+    name: "Orders",
+    href: "/superadmin/dashboard/orders",
+    icon: ClipboardList,
+    requiredPermission: "orders:read",
+    section: "main",
+  },
+  {
+    name: "Customers",
+    href: "/superadmin/dashboard/customers",
+    icon: Users,
+    requiredPermission: "users:read",
     section: "main",
   },
   {
