@@ -1,8 +1,9 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Building2,
@@ -10,10 +11,12 @@ import {
   Clock,
   CreditCard,
   FileText,
+  HeadphonesIcon,
   KeyRound,
   Leaf,
   Loader2,
   LogOut,
+  Mail,
   MapPin,
   Package,
   Phone,
@@ -23,6 +26,7 @@ import {
   Trash2,
   Truck,
   User,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/components/cart/CartProvider";
@@ -55,49 +59,66 @@ type AddressItem = {
   isDefault?: boolean;
 };
 
-type TrackingStage = "Placed" | "Packed" | "Shipped" | "Out for Delivery" | "Delivered";
+type OrderStatus =
+  | "Pending"
+  | "Confirmed"
+  | "Packed"
+  | "Shipped"
+  | "Out for Delivery"
+  | "Delivered"
+  | "Cancelled";
 
-type PreviewOrder = {
-  orderNumber: string;
-  dateLabel: string;
-  itemSummary: string;
-  totalAmount: number;
-  stage: TrackingStage;
-  carrier: string;
-  trackingCode: string;
-  destination: string;
+type OrderItemRecord = {
+  product: string;
+  variantId?: string;
+  variantLabel?: string;
+  sku?: string;
+  name: string;
+  slug: string;
+  image: string;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
 };
 
-const TRACKING_STAGES: TrackingStage[] = [
-  "Placed",
+type ShippingAddressRecord = {
+  label?: string;
+  fullName: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country?: string;
+};
+
+type LiveOrder = {
+  _id: string;
+  orderNumber: string;
+  items: OrderItemRecord[];
+  shippingAddress: ShippingAddressRecord;
+  subtotal: number;
+  shippingFee: number;
+  taxAmount: number;
+  totalAmount: number;
+  paymentMethod: string;
+  paymentStatus: string;
+  status: OrderStatus;
+  tracking?: {
+    carrier?: string;
+    trackingCode?: string;
+    updatedAt?: string;
+  };
+  createdAt: string;
+};
+
+const TRACKING_STAGES: OrderStatus[] = [
+  "Confirmed",
   "Packed",
   "Shipped",
   "Out for Delivery",
   "Delivered",
-];
-
-// Preview tracking cards until GET /api/orders is connected.
-const PREVIEW_ORDERS: PreviewOrder[] = [
-  {
-    orderNumber: "TRM-2026-4092",
-    dateLabel: "18 Dec 2026",
-    itemSummary: "Areca Leaf Plates (10\") × 500, Kraft Carrybags × 200",
-    totalAmount: 4850,
-    stage: "Shipped",
-    carrier: "BlueDart Enterprise",
-    trackingCode: "BD88412095IN",
-    destination: "Bhubaneswar, Odisha",
-  },
-  {
-    orderNumber: "TRM-2026-3918",
-    dateLabel: "04 Dec 2026",
-    itemSummary: "Bamboo Straws, Eco Diaries & Corporate Gift Kits",
-    totalAmount: 9240,
-    stage: "Delivered",
-    carrier: "Delhivery B2B",
-    trackingCode: "DL55190234IN",
-    destination: "Cuttack, Odisha",
-  },
 ];
 
 function getInitial(user: SessionUser | null): string {
@@ -113,13 +134,44 @@ function formatINR(amount: number): string {
   }).format(amount);
 }
 
+function formatOrderDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function getStageIndex(status: OrderStatus): number {
+  if (status === "Pending") return 0;
+  if (status === "Cancelled") return -1;
+  const idx = TRACKING_STAGES.indexOf(status);
+  return idx === -1 ? 0 : idx;
+}
+
 export default function ProfilePage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { totalItems, subtotal } = useCart();
 
-  const [activeTab, setActiveTab] = useState<ProfileTab>("overview");
+  const initialTabParam = searchParams.get("tab");
+  const initialTab: ProfileTab =
+    initialTabParam === "orders" ||
+    initialTabParam === "addresses" ||
+    initialTabParam === "security"
+      ? initialTabParam
+      : "overview";
+
+  const [activeTab, setActiveTab] = useState<ProfileTab>(initialTab);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
+
+  const [orders, setOrders] = useState<LiveOrder[]>([]);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string>("");
 
   const [addresses, setAddresses] = useState<AddressItem[]>([]);
   const [loadingAddresses, setLoadingAddresses] = useState(false);
@@ -136,10 +188,21 @@ export default function ProfilePage() {
   const [addrPin, setAddrPin] = useState("");
   const [addrDefault, setAddrDefault] = useState(true);
 
-  const [selectedOrderCode, setSelectedOrderCode] = useState<string>(
-    PREVIEW_ORDERS[0].orderNumber
-  );
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportOrderRef, setSupportOrderRef] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    const tab = searchParams.get("tab");
+    if (
+      tab === "overview" ||
+      tab === "orders" ||
+      tab === "addresses" ||
+      tab === "security"
+    ) {
+      setActiveTab(tab);
+    }
+  }, [searchParams]);
 
   const loadAddresses = useCallback(async () => {
     setLoadingAddresses(true);
@@ -160,6 +223,30 @@ export default function ProfilePage() {
     }
   }, []);
 
+  const loadOrders = useCallback(async () => {
+    setLoadingOrders(true);
+    setOrdersError(null);
+    try {
+      const res = await fetch("/api/orders", { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setOrdersError(data?.error || "Could not load orders.");
+        return;
+      }
+      const list: LiveOrder[] = Array.isArray(data?.orders) ? data.orders : [];
+      setOrders(list);
+      if (list.length > 0) {
+        setSelectedOrderId((prev) =>
+          prev && list.some((o) => o._id === prev) ? prev : list[0]._id,
+        );
+      }
+    } catch {
+      setOrdersError("Network error while loading orders.");
+    } finally {
+      setLoadingOrders(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
 
@@ -177,7 +264,7 @@ export default function ProfilePage() {
         setUser(data.user);
         setAddrName(data.user.name || "");
         setAddrPhone(data.user.phone || "");
-        await loadAddresses();
+        await Promise.all([loadAddresses(), loadOrders()]);
       } catch {
         if (active) router.replace("/login?next=%2Fprofile");
       } finally {
@@ -189,14 +276,17 @@ export default function ProfilePage() {
     return () => {
       active = false;
     };
-  }, [loadAddresses, router]);
+  }, [loadAddresses, loadOrders, router]);
 
   const activeOrder = useMemo(
-    () =>
-      PREVIEW_ORDERS.find((o) => o.orderNumber === selectedOrderCode) ??
-      PREVIEW_ORDERS[0],
-    [selectedOrderCode]
+    () => orders.find((o) => o._id === selectedOrderId) ?? orders[0] ?? null,
+    [orders, selectedOrderId],
   );
+
+  const openSupportModal = (orderNumber?: string) => {
+    setSupportOrderRef(orderNumber || activeOrder?.orderNumber || "");
+    setSupportOpen(true);
+  };
 
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -242,14 +332,14 @@ export default function ProfilePage() {
     try {
       const res = await fetch(
         `/api/user/addresses?id=${encodeURIComponent(addressId)}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
       );
       if (!res.ok) {
         toast.error("Could not remove address.");
         return;
       }
       setAddresses((prev) =>
-        prev.filter((item) => (item._id || item.id) !== addressId)
+        prev.filter((item) => (item._id || item.id) !== addressId),
       );
       toast.success("Address removed.");
     } catch {
@@ -290,7 +380,7 @@ export default function ProfilePage() {
       id: "orders",
       label: "Orders & Tracking",
       icon: Package,
-      count: PREVIEW_ORDERS.length,
+      count: orders.length,
     },
     {
       id: "addresses",
@@ -300,6 +390,12 @@ export default function ProfilePage() {
     },
     { id: "security", label: "Security & Session", icon: ShieldCheck },
   ];
+
+  const supportMailHref = `mailto:support@trumategroup.com?subject=${encodeURIComponent(
+    supportOrderRef
+      ? `Order Support — ${supportOrderRef}`
+      : "Trumate Customer Support",
+  )}`;
 
   return (
     <div className="min-h-[calc(100vh-80px)] bg-[#FAF9F6] py-10 md:py-14">
@@ -326,6 +422,14 @@ export default function ProfilePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => openSupportModal()}
+              className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 transition hover:border-[#1C3516]/40 hover:text-[#1C3516]"
+            >
+              <HeadphonesIcon className="size-4 text-[#1C3516]" />
+              Customer Support
+            </button>
             <button
               type="button"
               onClick={openCartDrawer}
@@ -401,6 +505,14 @@ export default function ProfilePage() {
                 Explore bulk orders
                 <ArrowRight className="size-3.5" />
               </Link>
+              <button
+                type="button"
+                onClick={() => openSupportModal()}
+                className="mt-3 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-[#FAF9F5] px-3 py-2 text-xs font-semibold text-[#1C3516] transition hover:border-[#1C3516]/40"
+              >
+                <HeadphonesIcon className="size-3.5" />
+                Customer Support
+              </button>
             </div>
           </aside>
 
@@ -439,10 +551,10 @@ export default function ProfilePage() {
 
                   <div className="rounded-2xl border border-stone-200/80 bg-white p-5">
                     <p className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
-                      Order Tracking
+                      Total Orders
                     </p>
                     <p className="mt-2 font-serif text-2xl font-semibold text-[#1C3516]">
-                      Live Preview
+                      {orders.length}
                     </p>
                     <button
                       type="button"
@@ -543,106 +655,206 @@ export default function ProfilePage() {
                         Orders &amp; Shipment Tracking
                       </h2>
                       <p className="mt-1 text-xs text-stone-500">
-                        Sample tracking layout shown until the live Orders API
-                        is connected.
+                        Live orders synced directly from your Trumate account.
                       </p>
                     </div>
-                    <Link
-                      href="/products"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C3516] px-4 py-2 text-xs font-semibold text-white hover:bg-[#244620]"
-                    >
-                      New Order
-                      <ArrowRight className="size-3.5" />
-                    </Link>
-                  </div>
-
-                  {/* Active Shipment Stepper */}
-                  <div className="mt-5 rounded-2xl bg-[#FAF9F5] p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-semibold tracking-wider text-[#1C3516] uppercase">
-                          Tracking {activeOrder.orderNumber}
-                        </p>
-                        <p className="mt-0.5 text-sm font-semibold text-stone-900">
-                          {activeOrder.carrier} · {activeOrder.trackingCode}
-                        </p>
-                      </div>
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1C3516] px-3 py-1 text-xs font-semibold text-amber-50">
-                        <Clock className="size-3.5" />
-                        {activeOrder.stage}
-                      </span>
-                    </div>
-
-                    <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5">
-                      {TRACKING_STAGES.map((stage, idx) => {
-                        const currentIdx = TRACKING_STAGES.indexOf(
-                          activeOrder.stage
-                        );
-                        const done = idx <= currentIdx;
-                        return (
-                          <div
-                            key={stage}
-                            className={`rounded-xl border px-3 py-2.5 text-xs ${
-                              done
-                                ? "border-[#1C3516]/30 bg-white text-[#1C3516]"
-                                : "border-stone-200 bg-white/60 text-stone-400"
-                            }`}
-                          >
-                            <div className="flex items-center gap-1.5 font-semibold">
-                              <CheckCircle2
-                                className={`size-3.5 ${
-                                  done ? "text-[#1C3516]" : "text-stone-300"
-                                }`}
-                              />
-                              <span>{stage}</span>
-                            </div>
-                          </div>
-                        );
-                      })}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openSupportModal()}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-800 hover:border-[#1C3516]/40 hover:text-[#1C3516]"
+                      >
+                        <HeadphonesIcon className="size-3.5 text-[#1C3516]" />
+                        Customer Support
+                      </button>
+                      <Link
+                        href="/products"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C3516] px-4 py-2 text-xs font-semibold text-white hover:bg-[#244620]"
+                      >
+                        New Order
+                        <ArrowRight className="size-3.5" />
+                      </Link>
                     </div>
                   </div>
 
-                  {/* Order History List */}
-                  <div className="mt-5 divide-y divide-stone-100">
-                    {PREVIEW_ORDERS.map((order) => {
-                      const selected = order.orderNumber === activeOrder.orderNumber;
-                      return (
-                        <button
-                          key={order.orderNumber}
-                          type="button"
-                          onClick={() => setSelectedOrderCode(order.orderNumber)}
-                          className={`flex w-full cursor-pointer flex-col gap-2 py-4 text-left transition sm:flex-row sm:items-center sm:justify-between ${
-                            selected ? "bg-[#FAF9F5]/70 px-3 rounded-xl" : "px-1"
-                          }`}
-                        >
-                          <div>
-                            <p className="text-sm font-semibold text-stone-900">
-                              {order.orderNumber}{" "}
-                              <span className="ml-2 text-xs font-normal text-stone-500">
-                                {order.dateLabel}
-                              </span>
-                            </p>
-                            <p className="mt-0.5 text-xs text-stone-600">
-                              {order.itemSummary}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-4 sm:text-right">
+                  {loadingOrders ? (
+                    <div className="flex items-center gap-2 py-12 text-sm text-stone-500">
+                      <Loader2 className="size-4 animate-spin text-[#1C3516]" />
+                      Loading your orders…
+                    </div>
+                  ) : ordersError ? (
+                    <div className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
+                      <p className="font-semibold">{ordersError}</p>
+                      <button
+                        type="button"
+                        onClick={loadOrders}
+                        className="mt-3 cursor-pointer rounded-lg bg-red-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : orders.length === 0 ? (
+                    <div className="mt-5 rounded-2xl border border-dashed border-stone-300 bg-[#FAF9F5] px-6 py-12 text-center">
+                      <Package className="mx-auto size-8 text-stone-400" />
+                      <p className="mt-3 font-serif text-base font-semibold text-stone-900">
+                        No orders placed yet
+                      </p>
+                      <p className="mt-1 text-xs text-stone-500">
+                        Once you place an order at checkout, live tracking will
+                        appear here.
+                      </p>
+                      <Link
+                        href="/products"
+                        className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[#1C3516] px-4 py-2 text-xs font-semibold text-white hover:bg-[#244620]"
+                      >
+                        Browse Products
+                        <ArrowRight className="size-3.5" />
+                      </Link>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Active Shipment Stepper */}
+                      {activeOrder && (
+                        <div className="mt-5 rounded-2xl bg-[#FAF9F5] p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
-                              <p className="text-sm font-semibold text-stone-900">
-                                {formatINR(order.totalAmount)}
+                              <p className="text-xs font-semibold tracking-wider text-[#1C3516] uppercase">
+                                Tracking {activeOrder.orderNumber}
                               </p>
-                              <p className="text-xs text-stone-500">
-                                {order.destination}
+                              <p className="mt-0.5 text-sm font-semibold text-stone-900">
+                                {activeOrder.tracking?.carrier ||
+                                  "Trumate Dispatch"}
+                                {activeOrder.tracking?.trackingCode
+                                  ? ` · ${activeOrder.tracking.trackingCode}`
+                                  : ` · ${activeOrder.paymentMethod}`}
                               </p>
                             </div>
-                            <span className="rounded-full border border-[#1C3516]/25 bg-[#1C3516]/8 px-2.5 py-1 text-xs font-semibold text-[#1C3516]">
-                              {order.stage}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                href={`/orders/${activeOrder._id}`}
+                                className="inline-flex items-center gap-1 rounded-full border border-[#1C3516]/25 bg-white px-3 py-1 text-xs font-semibold text-[#1C3516] transition hover:border-[#1C3516]/50 hover:bg-[#1C3516]/5"
+                              >
+                                View Details
+                                <ArrowRight className="size-3" />
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openSupportModal(activeOrder.orderNumber)
+                                }
+                                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-stone-300 bg-white px-3 py-1 text-xs font-semibold text-stone-700 hover:border-[#1C3516]/40 hover:text-[#1C3516]"
+                              >
+                                <HeadphonesIcon className="size-3" />
+                                Support
+                              </button>
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1C3516] px-3 py-1 text-xs font-semibold text-amber-50">
+                                <Clock className="size-3.5" />
+                                {activeOrder.status}
+                              </span>
+                            </div>
                           </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+
+                          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                            {TRACKING_STAGES.map((stage, idx) => {
+                              const currentIdx = getStageIndex(
+                                activeOrder.status,
+                              );
+                              const done =
+                                activeOrder.status !== "Cancelled" &&
+                                idx <= currentIdx;
+                              return (
+                                <div
+                                  key={stage}
+                                  className={`rounded-xl border px-3 py-2.5 text-xs ${
+                                    done
+                                      ? "border-[#1C3516]/30 bg-white text-[#1C3516]"
+                                      : "border-stone-200 bg-white/60 text-stone-400"
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-1.5 font-semibold">
+                                    <CheckCircle2
+                                      className={`size-3.5 ${
+                                        done
+                                          ? "text-[#1C3516]"
+                                          : "text-stone-300"
+                                      }`}
+                                    />
+                                    <span>{stage}</span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Order History List */}
+                      <div className="mt-5 divide-y divide-stone-100">
+                        {orders.map((order) => {
+                          const selected = order._id === activeOrder?._id;
+                          const itemSummary = order.items
+                            .map(
+                              (i) =>
+                                `${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ""} × ${i.quantity}`,
+                            )
+                            .join(", ");
+                          return (
+                            <div
+                              key={order._id}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => setSelectedOrderId(order._id)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  setSelectedOrderId(order._id);
+                                }
+                              }}
+                              className={`flex w-full cursor-pointer flex-col gap-2 py-4 text-left transition sm:flex-row sm:items-center sm:justify-between ${
+                                selected
+                                  ? "rounded-xl bg-[#FAF9F5]/70 px-3"
+                                  : "px-1"
+                              }`}
+                            >
+                              <div>
+                                <p className="text-sm font-semibold text-stone-900">
+                                  {order.orderNumber}{" "}
+                                  <span className="ml-2 text-xs font-normal text-stone-500">
+                                    {formatOrderDate(order.createdAt)}
+                                  </span>
+                                </p>
+                                <p className="mt-0.5 line-clamp-1 text-xs text-stone-600">
+                                  {itemSummary}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 sm:text-right">
+                                <div>
+                                  <p className="text-sm font-semibold text-stone-900">
+                                    {formatINR(order.totalAmount)}
+                                  </p>
+                                  <p className="text-xs text-stone-500">
+                                    {order.shippingAddress?.city},{" "}
+                                    {order.shippingAddress?.state}
+                                  </p>
+                                </div>
+                                <span className="rounded-full border border-[#1C3516]/25 bg-[#1C3516]/8 px-2.5 py-1 text-xs font-semibold text-[#1C3516]">
+                                  {order.status}
+                                </span>
+                                <Link
+                                  href={`/orders/${order._id}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#1C3516] transition hover:border-[#1C3516]/40 hover:bg-[#FAF9F5]"
+                                >
+                                  Details
+                                  <ArrowRight className="size-3" />
+                                </Link>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -845,7 +1057,9 @@ export default function ProfilePage() {
                           <div className="mt-4 flex justify-end border-t border-stone-100 pt-3">
                             <button
                               type="button"
-                              onClick={() => handleDeleteAddress(addr._id || addr.id)}
+                              onClick={() =>
+                                handleDeleteAddress(addr._id || addr.id)
+                              }
                               className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-red-700 hover:underline"
                             >
                               <Trash2 className="size-3.5" />
@@ -915,6 +1129,82 @@ export default function ProfilePage() {
           </div>
         </div>
       </div>
+
+      {/* Customer Support Modal */}
+      {supportOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Customer support"
+          onClick={() => setSupportOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4 backdrop-blur-[2px]"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 items-center justify-center rounded-2xl bg-[#1C3516]/10 text-[#1C3516]">
+                  <HeadphonesIcon className="size-5" />
+                </div>
+                <div>
+                  <h2 className="font-serif text-lg font-semibold text-stone-900">
+                    Customer Support
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    {supportOrderRef
+                      ? `Reference: ${supportOrderRef}`
+                      : "Order, dispatch & GST invoice help"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSupportOpen(false)}
+                aria-label="Close support dialog"
+                className="cursor-pointer rounded-xl p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-2.5 text-sm">
+              <a
+                href={supportMailHref}
+                className="flex items-center justify-between rounded-2xl border border-stone-200 bg-[#FAF9F5] px-4 py-3 font-medium text-stone-900 transition hover:border-[#1C3516]/40"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Mail className="size-4 text-[#1C3516]" />
+                  Email support@trumategroup.com
+                </span>
+                <ArrowRight className="size-4 text-stone-400" />
+              </a>
+              <a
+                href="tel:+916740000000"
+                className="flex items-center justify-between rounded-2xl border border-stone-200 bg-[#FAF9F5] px-4 py-3 font-medium text-stone-900 transition hover:border-[#1C3516]/40"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Phone className="size-4 text-[#1C3516]" />
+                  Call Enterprise Desk (Mon–Sat)
+                </span>
+                <ArrowRight className="size-4 text-stone-400" />
+              </a>
+              <Link
+                href="/contact"
+                onClick={() => setSupportOpen(false)}
+                className="flex items-center justify-between rounded-2xl bg-[#1C3516] px-4 py-3 font-semibold text-white transition hover:bg-[#244620]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <FileText className="size-4" />
+                  Open Support Ticket Form
+                </span>
+                <ArrowRight className="size-4" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

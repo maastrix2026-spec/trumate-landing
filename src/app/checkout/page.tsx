@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
+  CreditCard,
   MapPin,
   Plus,
   ShoppingBag,
@@ -14,6 +15,7 @@ import { toast } from "sonner";
 import { useCart } from "@/components/cart/CartProvider";
 
 type AddressLabel = "Home" | "Work" | "Other";
+type PaymentMethod = "COD" | "UPI" | "Bank Transfer" | "Card";
 
 type Address = {
   _id: string;
@@ -51,6 +53,13 @@ const EMPTY_FORM = {
   isDefault: false,
 };
 
+const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; hint: string }[] = [
+  { value: "COD", label: "Cash on Delivery", hint: "Pay upon dispatch arrival" },
+  { value: "UPI", label: "UPI", hint: "Instant enterprise or scan pay" },
+  { value: "Bank Transfer", label: "Bank Transfer", hint: "NEFT / RTGS for B2B" },
+  { value: "Card", label: "Card", hint: "Debit or corporate credit card" },
+];
+
 export default function CheckoutPage() {
   const router = useRouter();
   const { items, subtotal, totalItems, clearCart } = useCart();
@@ -58,6 +67,9 @@ export default function CheckoutPage() {
   const [user, setUser] = useState<User | null>(null);
   const [loadingUser, setLoadingUser] = useState(true);
   const [selectedAddressId, setSelectedAddressId] = useState<string>("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("COD");
+  const [gstin, setGstin] = useState("");
+  const [notes, setNotes] = useState("");
   const [showNewForm, setShowNewForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [savingAddr, setSavingAddr] = useState(false);
@@ -87,6 +99,14 @@ export default function CheckoutPage() {
   useEffect(() => {
     loadSession();
   }, [loadSession]);
+
+  const selectedAddress = useMemo(
+    () => user?.addresses.find((a) => String(a._id) === selectedAddressId),
+    [user?.addresses, selectedAddressId],
+  );
+
+  const shippingFee = subtotal >= 499 ? 0 : 79;
+  const estimatedTotal = subtotal + shippingFee;
 
   const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,7 +151,7 @@ export default function CheckoutPage() {
   };
 
   const handlePlaceOrder = async () => {
-    if (!selectedAddressId) {
+    if (!selectedAddress) {
       toast.error("Please select or add a delivery address.");
       return;
     }
@@ -142,24 +162,39 @@ export default function CheckoutPage() {
 
     setPlacingOrder(true);
     try {
+      const combinedLine2 = [
+        selectedAddress.addressLine2?.trim(),
+        selectedAddress.landmark?.trim()
+          ? `Landmark: ${selectedAddress.landmark.trim()}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
+
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          addressId: selectedAddressId,
           items: items.map((i) => ({
             productId: i.productId,
             quantity: i.quantity,
           })),
+          shippingAddress: {
+            label: selectedAddress.label,
+            fullName: selectedAddress.fullName,
+            phone: selectedAddress.phone,
+            line1: selectedAddress.addressLine1,
+            line2: combinedLine2,
+            city: selectedAddress.city,
+            state: selectedAddress.state,
+            postalCode: selectedAddress.postalCode,
+            country: selectedAddress.country || "India",
+          },
+          paymentMethod,
+          gstin: gstin.trim() || undefined,
+          notes: notes.trim() || undefined,
         }),
       });
-
-      if (res.status === 404) {
-        toast.info(
-          "Checkout UI is ready! Next step: add the /api/orders endpoint.",
-        );
-        return;
-      }
 
       const data = await res.json();
       if (!res.ok) {
@@ -168,8 +203,12 @@ export default function CheckoutPage() {
       }
 
       clearCart();
-      toast.success("Order placed successfully!");
-      router.push("/orders");
+      toast.success(
+        data?.orderNumber
+          ? `Order ${data.orderNumber} confirmed!`
+          : "Order placed successfully!",
+      );
+      router.push("/profile?tab=orders");
     } finally {
       setPlacingOrder(false);
     }
@@ -177,7 +216,7 @@ export default function CheckoutPage() {
 
   if (loadingUser) {
     return (
-      <main className="min-h-[60vh] bg-[#F3F4EF] flex items-center justify-center text-sm text-stone-500">
+      <main className="flex min-h-[60vh] items-center justify-center bg-[#F3F4EF] text-sm text-stone-500">
         Loading checkout...
       </main>
     );
@@ -224,8 +263,8 @@ export default function CheckoutPage() {
         </div>
 
         <div className="grid gap-8 lg:grid-cols-12">
-          {/* Left: Delivery Addresses */}
-          <section className="lg:col-span-7 space-y-5">
+          {/* Left: Delivery Addresses + Payment & Billing */}
+          <section className="space-y-5 lg:col-span-7">
             <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
@@ -235,7 +274,7 @@ export default function CheckoutPage() {
                 <button
                   type="button"
                   onClick={() => setShowNewForm((s) => !s)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold text-[#1C3516] hover:bg-stone-50 cursor-pointer"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-semibold text-[#1C3516] hover:bg-stone-50"
                 >
                   <Plus className="size-3.5" />
                   Add New
@@ -278,7 +317,7 @@ export default function CheckoutPage() {
                               handleDeleteAddress(id);
                             }}
                             aria-label="Delete address"
-                            className="p-1 text-stone-400 hover:text-red-600 cursor-pointer"
+                            className="cursor-pointer p-1 text-stone-400 hover:text-red-600"
                           >
                             <Trash2 className="size-4" />
                           </button>
@@ -390,7 +429,7 @@ export default function CheckoutPage() {
                     <button
                       type="submit"
                       disabled={savingAddr}
-                      className="h-10 rounded-lg bg-[#1C3516] px-5 text-xs font-semibold text-white hover:bg-[#244620] disabled:opacity-60 cursor-pointer"
+                      className="h-10 cursor-pointer rounded-lg bg-[#1C3516] px-5 text-xs font-semibold text-white hover:bg-[#244620] disabled:opacity-60"
                     >
                       {savingAddr ? "Saving..." : "Save Address"}
                     </button>
@@ -398,7 +437,7 @@ export default function CheckoutPage() {
                       <button
                         type="button"
                         onClick={() => setShowNewForm(false)}
-                        className="h-10 rounded-lg border border-stone-300 px-4 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                        className="h-10 cursor-pointer rounded-lg border border-stone-300 px-4 text-xs font-semibold text-stone-700 hover:bg-stone-50"
                       >
                         Cancel
                       </button>
@@ -406,6 +445,61 @@ export default function CheckoutPage() {
                   </div>
                 </form>
               )}
+            </div>
+
+            <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-stone-900">
+                <CreditCard className="size-4 text-[#1C3516]" />
+                Payment &amp; Billing
+              </h2>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {PAYMENT_OPTIONS.map((opt) => {
+                  const active = paymentMethod === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setPaymentMethod(opt.value)}
+                      className={`cursor-pointer rounded-xl border p-3.5 text-left transition ${
+                        active
+                          ? "border-[#1C3516] bg-[#1C3516]/5 ring-1 ring-[#1C3516]"
+                          : "border-stone-200 bg-white hover:border-stone-400"
+                      }`}
+                    >
+                      <p className="text-sm font-semibold text-stone-900">
+                        {opt.label}
+                      </p>
+                      <p className="mt-0.5 text-xs text-stone-500">{opt.hint}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-stone-600">
+                    GSTIN (Optional)
+                  </label>
+                  <input
+                    placeholder="e.g. 21AAAAA0000A1Z5"
+                    value={gstin}
+                    onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                    className="h-10 w-full rounded-lg border border-stone-300 px-3 text-sm uppercase outline-none focus:border-[#1C3516]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-stone-600">
+                    Delivery Notes (Optional)
+                  </label>
+                  <input
+                    placeholder="Gate instructions or PO reference"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="h-10 w-full rounded-lg border border-stone-300 px-3 text-sm outline-none focus:border-[#1C3516]"
+                  />
+                </div>
+              </div>
             </div>
           </section>
 
@@ -431,7 +525,7 @@ export default function CheckoutPage() {
                         Qty: {item.quantity}
                       </p>
                     </div>
-                    <span className="shrink-0 font-medium text-stone-900">
+                    <span className="shrink-0 font-medium text-stone-900 tabular-nums">
                       ₹{(item.price * item.quantity).toLocaleString("en-IN")}
                     </span>
                   </li>
@@ -441,23 +535,33 @@ export default function CheckoutPage() {
               <div className="mt-4 space-y-2 border-t border-stone-200 pt-4 text-sm">
                 <div className="flex justify-between text-stone-600">
                   <span>Subtotal</span>
-                  <span>₹{subtotal.toLocaleString("en-IN")}</span>
+                  <span className="tabular-nums">
+                    ₹{subtotal.toLocaleString("en-IN")}
+                  </span>
                 </div>
                 <div className="flex justify-between text-stone-600">
-                  <span>Delivery</span>
-                  <span className="text-emerald-700 font-medium">
-                    Calculated at confirmation
+                  <span>Shipping</span>
+                  <span
+                    className={
+                      shippingFee === 0
+                        ? "font-medium text-emerald-700"
+                        : "tabular-nums text-stone-900"
+                    }
+                  >
+                    {shippingFee === 0 ? "Free" : `₹${shippingFee}`}
                   </span>
                 </div>
                 <div className="flex justify-between border-t border-stone-200 pt-3 text-base font-bold text-[#1C3516]">
                   <span>Total</span>
-                  <span>₹{subtotal.toLocaleString("en-IN")}</span>
+                  <span className="tabular-nums">
+                    ₹{estimatedTotal.toLocaleString("en-IN")}
+                  </span>
                 </div>
               </div>
 
               <button
                 type="button"
-                disabled={placingOrder || !selectedAddressId}
+                disabled={placingOrder || !selectedAddress}
                 onClick={handlePlaceOrder}
                 className="mt-6 flex h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-[#1C3516] text-sm font-semibold text-white transition hover:bg-[#244620] disabled:cursor-not-allowed disabled:opacity-60"
               >
