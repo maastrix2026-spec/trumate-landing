@@ -11,6 +11,7 @@ export default function Header() {
     const navLinks = [
         { name: "PRODUCTS", href: "/products" },
         { name: "BULK ORDERS", href: "/bulk-orders" },
+        { name: "CUSTOMISATION", href: "/customisation" },
         { name: "ABOUT US", href: "/about" },
         { name: "CONTACT", href: "/contact" },
     ];
@@ -25,7 +26,7 @@ export default function Header() {
             {/* Main Header Container */}
             <div className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-3 md:px-8">
                 {/* Logo */}
-                <Link href="/" className="flex items-center py-1">
+                <Link href="/" className="flex shrink-0 items-center py-1">
                     <Image
                         src="/logo.png"
                         alt="Trumate"
@@ -38,12 +39,12 @@ export default function Header() {
                 </Link>
 
                 {/* Desktop Navigation Links */}
-                <nav className="hidden lg:flex items-center gap-10">
+                <nav className="hidden lg:flex items-center gap-6 xl:gap-10">
                     {navLinks.map((link) => (
                         <Link
                             key={link.name}
                             href={link.href}
-                            className="text-xs font-semibold tracking-[0.2em] text-stone-700 hover:text-[#1C3516] transition-colors relative py-1 after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-0 after:bg-[#1C3516] hover:after:w-full after:transition-all"
+                            className="whitespace-nowrap text-xs font-semibold tracking-[0.16em] xl:tracking-[0.2em] text-stone-700 hover:text-[#1C3516] transition-colors relative py-1 after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-0 after:bg-[#1C3516] hover:after:w-full after:transition-all"
                         >
                             {link.name}
                         </Link>
@@ -53,9 +54,11 @@ export default function Header() {
                 {/* Right Action / Mobile Menu Toggle */}
                 <div className="flex items-center gap-3 lg:hidden">
                     <button
+                        type="button"
                         onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                        className="p-2.5 rounded-xl bg-stone-100 text-stone-800 hover:bg-stone-200 transition-colors"
+                        className="p-2.5 rounded-xl bg-stone-100 text-stone-800 hover:bg-stone-200 transition-colors cursor-pointer"
                         aria-label="Toggle Mobile Menu"
+                        aria-expanded={mobileMenuOpen}
                     >
                         {mobileMenuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
                     </button>
@@ -65,13 +68,13 @@ export default function Header() {
             {/* Mobile Navigation Drawer */}
             {mobileMenuOpen && (
                 <div className="absolute top-full left-0 w-full bg-[#FAF9F5] border-b border-stone-200 shadow-xl lg:hidden transition-all animate-in fade-in slide-in-from-top-2 duration-200">
-                    <div className="flex flex-col px-6 py-8 gap-6">
+                    <div className="flex flex-col px-6 py-6 gap-4 sm:py-8 sm:gap-5">
                         {navLinks.map((link) => (
                             <Link
                                 key={link.name}
                                 href={link.href}
                                 onClick={() => setMobileMenuOpen(false)}
-                                className="flex items-center justify-between text-sm font-semibold tracking-[0.18em] text-stone-800 hover:text-[#1C3516] border-b border-stone-200/60 pb-4 transition-colors"
+                                className="flex items-center justify-between text-sm font-semibold tracking-[0.18em] text-stone-800 hover:text-[#1C3516] border-b border-stone-200/60 pb-3.5 last:border-b-0 last:pb-0 transition-colors"
                             >
                                 <span>{link.name}</span>
                                 <ArrowRight className="size-4 text-stone-400" />
