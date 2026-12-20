@@ -7,9 +7,14 @@ import { X } from "lucide-react";
 import type {
   AnimationSize,
   CenterCrackersConfig,
+  GreetingConfig,
   NewYearPluginConfig,
   OverlayPosition,
 } from "@/config/newYearPlugin";
+
+import { NEW_YEAR_CSS } from "../new_year/styles";
+import { isWithinDateWindow, readDismissed, writeDismissed } from "../new_year/utils";
+import GreetingLayer from "../new_year/GreetingLayer";
 
 const DotLottieReact = dynamic(
   () =>
@@ -20,6 +25,8 @@ const DotLottieReact = dynamic(
 type NewYearOverlayProps = {
   config?: NewYearPluginConfig;
 };
+
+/* ---------- Defaults ---------- */
 
 const DEFAULT_CENTER_CRACKERS: Required<CenterCrackersConfig> = {
   enabled: false,
@@ -32,8 +39,26 @@ const DEFAULT_CENTER_CRACKERS: Required<CenterCrackersConfig> = {
   position: "bottom-left",
 };
 
-const DEFAULT_CONFIG: Required<Omit<NewYearPluginConfig, "centerCrackers">> & {
+const DEFAULT_GREETING: Required<GreetingConfig> = {
+  enabled: true,
+  origin: "center",
+  title: "Happy New Year",
+  showYear: true,
+  subtitle: "Wishing you a bright, sustainable and prosperous year ahead.",
+  ctaLabel: "",
+  ctaHref: "/products",
+  confetti: true,
+  fireworks: true,
+  autoHideMs: 9000,
+  persistDismiss: "session",
+  activeWindow: { startMonth: 12, startDay: 31, endMonth: 1, endDay: 7 },
+};
+
+const DEFAULT_CONFIG: Required<
+  Omit<NewYearPluginConfig, "centerCrackers" | "greeting">
+> & {
   centerCrackers: Required<CenterCrackersConfig>;
+  greeting: Required<GreetingConfig>;
 } = {
   enabled: true,
   year: 2027,
@@ -55,6 +80,7 @@ const DEFAULT_CONFIG: Required<Omit<NewYearPluginConfig, "centerCrackers">> & {
   autoHideMs: 0,
   persistDismiss: "session",
   centerCrackers: DEFAULT_CENTER_CRACKERS,
+  greeting: DEFAULT_GREETING,
 };
 
 const CORNER_SIZE_CLASSES: Record<AnimationSize, string> = {
@@ -77,27 +103,10 @@ const CRACKERS_POSITION_CLASSES: Record<OverlayPosition, string> = {
   center: "fixed inset-0 flex items-center justify-center",
 };
 
-function isWithinDateWindow(
-  now: Date,
-  win: Required<NewYearPluginConfig>["activeWindow"],
-): boolean {
-  const m = now.getMonth() + 1;
-  const d = now.getDate();
+/** Must match the exit animation lengths in new-year/styles.ts */
+const EXIT_MS = 900;
 
-  if (win.startMonth > win.endMonth) {
-    return (
-      m > win.startMonth ||
-      (m === win.startMonth && d >= win.startDay) ||
-      m < win.endMonth ||
-      (m === win.endMonth && d <= win.endDay)
-    );
-  }
-
-  const afterStart =
-    m > win.startMonth || (m === win.startMonth && d >= win.startDay);
-  const beforeEnd = m < win.endMonth || (m === win.endMonth && d <= win.endDay);
-  return afterStart && beforeEnd;
-}
+/* ---------- Component ---------- */
 
 export default function NewYearOverlay({ config }: NewYearOverlayProps) {
   const cfg = {
@@ -111,44 +120,57 @@ export default function NewYearOverlay({ config }: NewYearOverlayProps) {
       ...DEFAULT_CENTER_CRACKERS,
       ...config?.centerCrackers,
     },
+    greeting: {
+      ...DEFAULT_GREETING,
+      ...config?.greeting,
+      activeWindow: {
+        ...DEFAULT_GREETING.activeWindow,
+        ...config?.greeting?.activeWindow,
+      },
+    },
   };
 
   const [visible, setVisible] = useState(false);
-  const [fading, setFading] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [useFallback, setUseFallback] = useState(false);
-  const [centerError, setCenterError] = useState(false);
-  const [centerVisible, setCenterVisible] = useState(true);
+  const [crackersError, setCrackersError] = useState(false);
+  const [crackersVisible, setCrackersVisible] = useState(true);
 
   const storageKey = `trumate_ny_plugin_${cfg.year}`;
+  const { startMonth, startDay, endMonth, endDay } = cfg.activeWindow;
 
+  // Depends on plain values, not the activeWindow object. That object is rebuilt on
+  // every render, which would re-run this effect and bring the overlay back after
+  // the visitor closed it.
   useEffect(() => {
     if (!cfg.enabled) {
       setVisible(false);
       return;
     }
-
-    let dismissed = false;
-    if (!cfg.forceShow && typeof window !== "undefined") {
-      if (cfg.persistDismiss === "session") {
-        dismissed = window.sessionStorage.getItem(storageKey) === "1";
-      } else if (cfg.persistDismiss === "local") {
-        dismissed = window.localStorage.getItem(storageKey) === "1";
-      }
-    }
-
-    const inWindow = isWithinDateWindow(new Date(), cfg.activeWindow);
+    const dismissed = cfg.forceShow
+      ? false
+      : readDismissed(cfg.persistDismiss, storageKey);
+    const inWindow = isWithinDateWindow(new Date(), {
+      startMonth,
+      startDay,
+      endMonth,
+      endDay,
+    });
     setVisible(cfg.forceShow || (!dismissed && inWindow));
   }, [
     cfg.enabled,
     cfg.forceShow,
     cfg.persistDismiss,
-    cfg.activeWindow,
     storageKey,
+    startMonth,
+    startDay,
+    endMonth,
+    endDay,
   ]);
 
   useEffect(() => {
-    setCenterVisible(true);
-    setCenterError(false);
+    setCrackersVisible(true);
+    setCrackersError(false);
   }, [visible, cfg.centerCrackers.lottieSrc]);
 
   useEffect(() => {
@@ -160,132 +182,134 @@ export default function NewYearOverlay({ config }: NewYearOverlayProps) {
       return;
     }
     const timer = setTimeout(
-      () => setCenterVisible(false),
+      () => setCrackersVisible(false),
       cfg.centerCrackers.autoHideMs,
     );
     return () => clearTimeout(timer);
   }, [visible, cfg.centerCrackers.enabled, cfg.centerCrackers.autoHideMs]);
 
-  const FADE_DURATION_MS = 700;
-
   const handleClose = useCallback(() => {
-    setFading(true);
-    if (!cfg.forceShow && typeof window !== "undefined") {
-      if (cfg.persistDismiss === "session") {
-        window.sessionStorage.setItem(storageKey, "1");
-      } else if (cfg.persistDismiss === "local") {
-        window.localStorage.setItem(storageKey, "1");
-      }
-    }
+    if (leaving) return;
+    setLeaving(true);
+    if (!cfg.forceShow) writeDismissed(cfg.persistDismiss, storageKey);
     setTimeout(() => {
       setVisible(false);
-      setFading(false);
-    }, FADE_DURATION_MS);
-  }, [cfg.forceShow, cfg.persistDismiss, storageKey]);
+      setLeaving(false);
+    }, EXIT_MS);
+  }, [leaving, cfg.forceShow, cfg.persistDismiss, storageKey]);
 
   useEffect(() => {
     if (!visible || cfg.autoHideMs <= 0) return;
-    const timer = setTimeout(() => {
-      handleClose();
-    }, cfg.autoHideMs);
+    const timer = setTimeout(handleClose, cfg.autoHideMs);
     return () => clearTimeout(timer);
   }, [visible, cfg.autoHideMs, handleClose]);
 
-  useEffect(() => {
-    if (!visible || cfg.autoHideMs <= 0) return;
-    const timer = setTimeout(() => handleClose(), cfg.autoHideMs);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, cfg.autoHideMs]);
-
-  if (!visible) return null;
-
   const showCrackers =
     cfg.centerCrackers.enabled &&
-    centerVisible &&
-    !centerError &&
+    crackersVisible &&
+    !crackersError &&
     Boolean(cfg.centerCrackers.lottieSrc);
 
   return (
-    <div
-      style={{ transitionDuration: `${FADE_DURATION_MS}ms` }}
-      className={`pointer-events-none fixed inset-0 z-[9990] transition-all ease-out ${
-        fading ? "scale-[0.98] opacity-0" : "scale-100 opacity-100"
-      }`}
-    >
-      {/* Crackers Animation Layer */}
-      {showCrackers && (
+    <>
+      <style>{NEW_YEAR_CSS}</style>
+
+      {visible && (
         <div
-          style={{
-            opacity: Math.min(1, Math.max(0, cfg.centerCrackers.opacity)),
-          }}
-          className={`pointer-events-none select-none bg-transparent transition-opacity duration-300 ${
-            CRACKERS_POSITION_CLASSES[cfg.centerCrackers.position]
-          }`}
+          data-ny-phase={leaving ? "out" : "in"}
+          className="pointer-events-none fixed inset-0 z-[9990]"
         >
+          {/* Fireworks (Lottie) layer: the outer box holds your opacity setting,
+              the inner box plays the entrance and exit */}
+          {showCrackers && (
+            <div
+              style={{
+                opacity: Math.min(1, Math.max(0, cfg.centerCrackers.opacity)),
+              }}
+              className={`pointer-events-none select-none bg-transparent ${
+                CRACKERS_POSITION_CLASSES[cfg.centerCrackers.position]
+              }`}
+            >
+              <div
+                className={`ny-crackers bg-transparent ${
+                  cfg.centerCrackers.position === "center"
+                    ? CENTER_SIZE_CLASSES[cfg.centerCrackers.size]
+                    : CORNER_SIZE_CLASSES[cfg.centerCrackers.size]
+                }`}
+              >
+                <DotLottieReact
+                  src={cfg.centerCrackers.lottieSrc}
+                  loop={cfg.centerCrackers.loop}
+                  autoplay={cfg.centerCrackers.autoplay}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    background: "transparent",
+                  }}
+                  dotLottieRefCallback={(dotLottie) => {
+                    dotLottie?.addEventListener("loadError", () => {
+                      setCrackersError(true);
+                    });
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Hanging lights: drop in with a soft bounce, then sway gently */}
           <div
-            className={`bg-transparent ${
-              cfg.centerCrackers.position === "center"
-                ? CENTER_SIZE_CLASSES[cfg.centerCrackers.size]
-                : CORNER_SIZE_CLASSES[cfg.centerCrackers.size]
+            className={`ny-lights group pointer-events-none fixed right-0 top-0 z-[9991] select-none bg-transparent ${
+              CORNER_SIZE_CLASSES[cfg.size]
             }`}
           >
-            <DotLottieReact
-              src={cfg.centerCrackers.lottieSrc}
-              loop={cfg.centerCrackers.loop}
-              autoplay={cfg.centerCrackers.autoplay}
-              style={{
-                width: "100%",
-                height: "100%",
-                background: "transparent",
-              }}
-              dotLottieRefCallback={(dotLottie) => {
-                dotLottie?.addEventListener("loadError", () => {
-                  setCenterError(true);
-                });
-              }}
-            />
+            {cfg.dismissible && (
+              <button
+                type="button"
+                onClick={handleClose}
+                aria-label="Close celebration animation"
+                className="ny-close pointer-events-auto absolute right-2 top-2 z-10 flex size-7 cursor-pointer items-center justify-center rounded-full bg-black/30 text-white/90 opacity-60 backdrop-blur-sm hover:scale-110 hover:bg-black/55 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+
+            <div className="ny-lights-sway h-full w-full">
+              {cfg.lottieSrc && !useFallback ? (
+                <DotLottieReact
+                  src={cfg.lottieSrc}
+                  loop={cfg.loop}
+                  autoplay={cfg.autoplay}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    background: "transparent",
+                  }}
+                  dotLottieRefCallback={(dotLottie) => {
+                    dotLottie?.addEventListener("loadError", () => {
+                      setUseFallback(true);
+                    });
+                  }}
+                />
+              ) : cfg.fallbackSrc ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={cfg.fallbackSrc}
+                  alt=""
+                  className="h-full w-full object-contain"
+                />
+              ) : null}
+            </div>
           </div>
         </div>
       )}
 
-      {/* Hanging Top-Right Animation */}
-      <div
-        className={`group pointer-events-none fixed right-0 top-0 z-[9991] select-none bg-transparent ${
-          CORNER_SIZE_CLASSES[cfg.size]
-        }`}
-      >
-        {cfg.dismissible && (
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="Close celebration animation"
-            className="pointer-events-auto absolute right-2 top-2 z-10 cursor-pointer rounded-full bg-black/25 p-1 text-white/80 opacity-0 backdrop-blur-xs transition-opacity hover:bg-black/50 hover:text-white group-hover:opacity-100"
-          >
-            <X className="size-3.5" />
-          </button>
-        )}
-
-        {cfg.lottieSrc && !useFallback ? (
-          <DotLottieReact
-            src={cfg.lottieSrc}
-            loop={cfg.loop}
-            autoplay={cfg.autoplay}
-            style={{ width: "100%", height: "100%", background: "transparent" }}
-            dotLottieRefCallback={(dotLottie) => {
-              dotLottie?.addEventListener("loadError", () => {
-                setUseFallback(true);
-              });
-            }}
-          />
-        ) : cfg.fallbackSrc ? (
-          <img
-            src={cfg.fallbackSrc}
-            alt=""
-            className="h-full w-full object-contain"
-          />
-        ) : null}
-      </div>
-    </div>
+      {/* "Happy New Year" greeting: runs on its own timing, separate from the layers above */}
+      <GreetingLayer
+        greeting={cfg.greeting}
+        year={cfg.year}
+        forceShow={cfg.forceShow}
+        enabled={cfg.enabled}
+      />
+    </>
   );
 }
