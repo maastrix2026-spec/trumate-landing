@@ -4,6 +4,7 @@ import User from "@/models/User";
 import {
   createUserSessionToken,
   getUserSessionCookieOptions,
+  USER_SESSION_COOKIE_NAME,
   verifyUserPassword,
 } from "@/lib/user-auth";
 
@@ -55,10 +56,11 @@ export async function POST(req: Request) {
     });
 
     res.cookies.set(
-      "trumate_user_session",
+      USER_SESSION_COOKIE_NAME,
       token,
       getUserSessionCookieOptions(),
     );
+    
     return res;
   } catch (err) {
     console.error("Login error:", err);

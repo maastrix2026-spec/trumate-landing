@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import User from "@/models/User";
 import connectDB from "@/lib/db";
-import { createSessionToken, hashPassword } from "@/lib/auth";
-import { USER_SESSION_COOKIE_NAME } from "@/lib/user-auth";
-
+import { hashPassword } from "@/lib/auth";
+import {
+  USER_SESSION_COOKIE_NAME,
+  createUserSessionToken,
+  getUserSessionCookieOptions,
+} from "@/lib/user-auth";
 
 export async function POST(req: Request) {
   try {
@@ -39,16 +42,20 @@ export async function POST(req: Request) {
     }
 
     const passwordHash = await hashPassword(password);
+    const now = new Date();
 
     const user = await User.create({
       name,
       email,
-      phone: phone || undefined,
+      phone: phone || "",
       passwordHash,
+      status: "active",
+      emailVerified: false,
       addresses: [],
+      lastLoginAt: now,
     });
 
-    const token = createSessionToken(String(user._id));
+    const token = createUserSessionToken(String(user._id));
 
     const res = NextResponse.json(
       {
@@ -57,22 +64,35 @@ export async function POST(req: Request) {
           name: user.name,
           email: user.email,
           phone: user.phone ?? "",
-          addresses: [],
+          profilePhotoUrl: user.profilePhotoUrl ?? "",
+          status: user.status,
+          emailVerified: user.emailVerified,
+          addresses: user.addresses ?? [],
         },
       },
       { status: 201 },
     );
 
-    res.cookies.set(USER_SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-    });
+    res.cookies.set(
+      USER_SESSION_COOKIE_NAME,
+      token,
+      getUserSessionCookieOptions(),
+    );
 
     return res;
-  } catch (err) {
+  } catch (err: unknown) {
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      (err as { code?: number }).code === 11000
+    ) {
+      return NextResponse.json(
+        { error: "An account with this email already exists." },
+        { status: 409 },
+      );
+    }
+
     console.error("Register error:", err);
     return NextResponse.json(
       { error: "Failed to create account." },
