@@ -264,7 +264,7 @@ export default function AdminCustomersPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-serif text-2xl font-semibold text-[#1C3516] sm:text-3xl">
+          <h1 className=" text-2xl font-semibold text-[#1C3516] sm:text-3xl">
             Customers
           </h1>
           <p className="mt-1 text-sm text-stone-600">
@@ -289,7 +289,7 @@ export default function AdminCustomersPage() {
             <span>Total Customers</span>
             <Users className="size-4 text-[#1C3516]" />
           </div>
-          <p className="mt-2 font-serif text-2xl font-semibold text-stone-900">
+          <p className="mt-2  text-2xl font-semibold text-stone-900">
             {metrics.total}
           </p>
         </div>
@@ -298,7 +298,7 @@ export default function AdminCustomersPage() {
             <span>Active</span>
             <CheckCircle2 className="size-4 text-emerald-700" />
           </div>
-          <p className="mt-2 font-serif text-2xl font-semibold text-stone-900">
+          <p className="mt-2  text-2xl font-semibold text-stone-900">
             {metrics.active}
           </p>
         </div>
@@ -307,7 +307,7 @@ export default function AdminCustomersPage() {
             <span>Suspended</span>
             <ShieldAlert className="size-4 text-red-700" />
           </div>
-          <p className="mt-2 font-serif text-2xl font-semibold text-stone-900">
+          <p className="mt-2  text-2xl font-semibold text-stone-900">
             {metrics.suspended}
           </p>
         </div>
@@ -315,7 +315,7 @@ export default function AdminCustomersPage() {
           <div className="text-xs font-semibold text-stone-500 uppercase">
             Lifetime Order Value
           </div>
-          <p className="mt-2 font-serif text-2xl font-semibold text-[#1C3516]">
+          <p className="mt-2  text-2xl font-semibold text-[#1C3516]">
             {formatINR(metrics.revenue)}
           </p>
         </div>
@@ -378,7 +378,7 @@ export default function AdminCustomersPage() {
                     <tr key={c.id} className="hover:bg-[#FAF9F5]/60">
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#1C3516] font-serif text-sm font-semibold text-amber-50">
+                          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#1C3516]  text-sm font-semibold text-amber-50">
                             {(c.name || c.email || "U")[0].toUpperCase()}
                           </div>
                           <div>
@@ -472,7 +472,7 @@ export default function AdminCustomersPage() {
             className="w-full max-w-md space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-serif text-lg font-semibold text-stone-900">
+              <h2 className=" text-lg font-semibold text-stone-900">
                 Edit Customer
               </h2>
               <button
@@ -565,7 +565,7 @@ export default function AdminCustomersPage() {
           >
             <div className="flex items-start justify-between border-b border-stone-100 pb-4">
               <div>
-                <h2 className="font-serif text-xl font-semibold text-stone-900">
+                <h2 className=" text-xl font-semibold text-stone-900">
                   {inspected.name}
                 </h2>
                 <p className="mt-1 flex items-center gap-1.5 text-xs text-stone-500">

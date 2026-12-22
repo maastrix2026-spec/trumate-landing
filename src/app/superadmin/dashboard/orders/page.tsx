@@ -271,7 +271,7 @@ export default function SuperadminOrdersPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#1C3516] sm:text-3xl">
+          <h1 className=" text-2xl font-semibold tracking-tight text-[#1C3516] sm:text-3xl">
             Customer Orders
           </h1>
           <p className="mt-1 text-sm text-stone-600">
@@ -298,7 +298,7 @@ export default function SuperadminOrdersPage() {
               <ClipboardList className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 font-serif text-2xl font-semibold tabular-nums text-stone-900">
+          <p className="mt-3 text-2xl font-semibold tabular-nums text-stone-900">
             {summary.totalOrders}
           </p>
         </div>
@@ -310,7 +310,7 @@ export default function SuperadminOrdersPage() {
               <IndianRupee className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 font-serif text-2xl font-semibold tabular-nums text-[#1C3516]">
+          <p className="mt-3  text-2xl font-semibold tabular-nums text-[#1C3516]">
             {formatINR(summary.grossRevenue)}
           </p>
         </div>
@@ -322,7 +322,7 @@ export default function SuperadminOrdersPage() {
               <Truck className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 font-serif text-2xl font-semibold tabular-nums text-stone-900">
+          <p className="mt-3  text-2xl font-semibold tabular-nums text-stone-900">
             {summary.activeShipments}
           </p>
         </div>
@@ -334,7 +334,7 @@ export default function SuperadminOrdersPage() {
               <Clock className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 font-serif text-2xl font-semibold tabular-nums text-stone-900">
+          <p className="mt-3  text-2xl font-semibold tabular-nums text-stone-900">
             {summary.pendingPayment}
           </p>
         </div>
@@ -672,7 +672,7 @@ export default function SuperadminOrdersPage() {
             <div className="mt-6 flex items-center justify-between border-t border-stone-100 pt-4 text-sm">
               <div>
                 <p className="text-xs text-stone-500">Order Total</p>
-                <p className="font-serif text-lg font-semibold tabular-nums text-[#1C3516]">
+                <p className=" text-lg font-semibold tabular-nums text-[#1C3516]">
                   {formatINR(selected.totalAmount)}
                 </p>
               </div>

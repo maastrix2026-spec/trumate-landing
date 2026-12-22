@@ -403,7 +403,7 @@ export default function ProfilePage() {
         {/* Account Header Banner */}
         <section className="mb-8 flex flex-col gap-6 rounded-3xl border border-stone-200/80 bg-white p-6 shadow-2xs sm:p-8 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-4 sm:gap-5">
-            <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-[#1C3516] font-serif text-2xl font-semibold text-amber-50 shadow-xs">
+            <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-[#1C3516] text-2xl font-semibold text-amber-50 shadow-xs">
               {getInitial(user)}
             </div>
             <div>
@@ -411,7 +411,7 @@ export default function ProfilePage() {
                 <Leaf className="size-3" />
                 Trumate Account
               </div>
-              <h1 className="mt-1.5 font-serif text-2xl font-semibold text-stone-900 sm:text-3xl">
+              <h1 className="mt-1.5 text-2xl font-semibold text-stone-900 sm:text-3xl">
                 {user?.name || "Customer Account"}
               </h1>
               <p className="mt-0.5 text-sm text-stone-600">
@@ -525,7 +525,7 @@ export default function ProfilePage() {
                     <p className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
                       Active Bag
                     </p>
-                    <p className="mt-2 font-serif text-2xl font-semibold text-stone-900">
+                    <p className="mt-2 text-2xl font-semibold text-stone-900">
                       {formatINR(subtotal)}
                     </p>
                     <p className="mt-1 text-xs text-stone-600">
@@ -537,7 +537,7 @@ export default function ProfilePage() {
                     <p className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
                       Saved Addresses
                     </p>
-                    <p className="mt-2 font-serif text-2xl font-semibold text-stone-900">
+                    <p className="mt-2 text-2xl font-semibold text-stone-900">
                       {addresses.length}
                     </p>
                     <button
@@ -553,7 +553,7 @@ export default function ProfilePage() {
                     <p className="text-xs font-semibold tracking-wider text-stone-500 uppercase">
                       Total Orders
                     </p>
-                    <p className="mt-2 font-serif text-2xl font-semibold text-[#1C3516]">
+                    <p className="mt-2 text-2xl font-semibold text-[#1C3516]">
                       {orders.length}
                     </p>
                     <button
@@ -696,7 +696,7 @@ export default function ProfilePage() {
                   ) : orders.length === 0 ? (
                     <div className="mt-5 rounded-2xl border border-dashed border-stone-300 bg-[#FAF9F5] px-6 py-12 text-center">
                       <Package className="mx-auto size-8 text-stone-400" />
-                      <p className="mt-3 font-serif text-base font-semibold text-stone-900">
+                      <p className="mt-3 text-base font-semibold text-stone-900">
                         No orders placed yet
                       </p>
                       <p className="mt-1 text-xs text-stone-500">

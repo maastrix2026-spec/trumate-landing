@@ -136,7 +136,7 @@ export default function CartDrawer() {
                   <div className="flex size-12 items-center justify-center rounded-2xl bg-stone-100 text-stone-400">
                     <ShoppingBag className="size-6" strokeWidth={1.6} />
                   </div>
-                  <p className="mt-3.5 font-serif text-base font-semibold text-stone-900">
+                  <p className="mt-3.5 text-base font-semibold text-stone-900">
                     Your cart is empty
                   </p>
                   <p className="mt-1 max-w-[240px] text-xs leading-relaxed text-stone-500">
@@ -236,7 +236,7 @@ export default function CartDrawer() {
                 <div className="space-y-1.5 text-sm">
                   <div className="flex items-center justify-between">
                     <span className="text-stone-600">Subtotal</span>
-                    <span className="font-serif text-lg font-semibold tabular-nums text-[#1C3516]">
+                    <span className=" text-lg font-semibold tabular-nums text-[#1C3516]">
                       {formatINR(subtotal)}
                     </span>
                   </div>

@@ -256,7 +256,7 @@ export default function OrderDetailsPage() {
           <div className="flex flex-col gap-4 border-b border-stone-100 pb-6 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-serif text-2xl font-semibold text-stone-900 sm:text-3xl">
+                <h1 className="text-2xl font-semibold text-stone-900 sm:text-3xl">
                   {order.orderNumber}
                 </h1>
                 <button
@@ -356,7 +356,7 @@ export default function OrderDetailsPage() {
           {/* Line Items */}
           <section className="lg:col-span-8">
             <div className="rounded-3xl border border-stone-200/80 bg-white p-6 shadow-2xs">
-              <h2 className="font-serif text-xl font-semibold text-stone-900">
+              <h2 className="text-xl font-semibold text-stone-900">
                 Items in Order ({order.items.length})
               </h2>
 
