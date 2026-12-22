@@ -17,6 +17,7 @@ import {
   Loader2,
   LogOut,
   Mail,
+  Pencil,
   MapPin,
   Package,
   Phone,
@@ -44,13 +45,30 @@ type SessionUser = {
   createdAt?: string;
 };
 
+type EditAddressForm = {
+  label: "Home" | "Work" | "Other";
+  fullName: string;
+  phone: string;
+  addressLine1: string;
+  addressLine2: string;
+  landmark: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+  isDefault: boolean;
+};
+
 type AddressItem = {
   _id?: string;
   id?: string;
   label?: string;
   fullName: string;
   phone: string;
-  line1: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  landmark?: string;
+  line1?: string;
   line2?: string;
   city: string;
   state: string;
@@ -178,6 +196,23 @@ export default function ProfilePage() {
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [savingAddress, setSavingAddress] = useState(false);
 
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
+  const [editAddressForm, setEditAddressForm] = useState<EditAddressForm>({
+    label: "Home",
+    fullName: "",
+    phone: "",
+    addressLine1: "",
+    addressLine2: "",
+    landmark: "",
+    city: "",
+    state: "Odisha",
+    postalCode: "",
+    country: "India",
+    isDefault: false,
+  });
+
+  const [savingEditAddress, setSavingEditAddress] = useState(false);
+
   const [addrLabel, setAddrLabel] = useState("Office");
   const [addrName, setAddrName] = useState("");
   const [addrPhone, setAddrPhone] = useState("");
@@ -191,6 +226,72 @@ export default function ProfilePage() {
   const [supportOpen, setSupportOpen] = useState(false);
   const [supportOrderRef, setSupportOrderRef] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const normalizeAddressLabel = (raw?: string): "Home" | "Work" | "Other" => {
+    if (raw === "Work" || raw === "Other") return raw;
+    return "Home";
+  };
+
+  const openEditAddressModal = (addr: AddressItem) => {
+    const id = addr._id || addr.id;
+    if (!id) {
+      toast.error("Missing address ID.");
+      return;
+    }
+    const extended = addr as AddressItem & {
+      addressLine1?: string;
+      addressLine2?: string;
+      landmark?: string;
+    };
+    setEditingAddressId(id);
+    setEditAddressForm({
+      label: normalizeAddressLabel(addr.label),
+      fullName: addr.fullName || "",
+      phone: addr.phone || "",
+      addressLine1: extended.addressLine1 || addr.line1 || "",
+      addressLine2: extended.addressLine2 || addr.line2 || "",
+      landmark: extended.landmark || "",
+      city: addr.city || "",
+      state: addr.state || "Odisha",
+      postalCode: addr.postalCode || "",
+      country: addr.country || "India",
+      isDefault: Boolean(addr.isDefault),
+    });
+  };
+
+  const handleSaveAddressEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAddressId || savingEditAddress) return;
+
+    setSavingEditAddress(true);
+    try {
+      const res = await fetch(
+        `/api/user/addresses/${encodeURIComponent(editingAddressId)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(editAddressForm),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data?.error || "Could not update address.");
+        return;
+      }
+
+      if (Array.isArray(data?.addresses)) {
+        setAddresses(data.addresses);
+      } else {
+        await loadAddresses();
+      }
+      toast.success("Delivery address updated.");
+      setEditingAddressId(null);
+    } catch {
+      toast.error("Network error while updating address.");
+    } finally {
+      setSavingEditAddress(false);
+    }
+  };
 
   useEffect(() => {
     const tab = searchParams.get("tab");
@@ -1022,13 +1123,25 @@ export default function ProfilePage() {
                   <div className="mt-5 grid gap-4 md:grid-cols-2">
                     {addresses.map((addr, i) => {
                       const id = addr._id || addr.id || String(i);
+                      const line1 = addr.addressLine1 ?? addr.line1 ?? "";
+                      const line2 = addr.addressLine2 ?? addr.line2 ?? "";
+                      const landmark = addr.landmark ?? "";
                       return (
                         <div
                           key={id}
-                          className="flex flex-col justify-between rounded-2xl border border-stone-200 p-4"
+                          className="group relative flex flex-col justify-between rounded-2xl border border-stone-200 p-4 transition hover:border-[#1C3516]/35 hover:bg-[#FAF9F5]/60"
                         >
-                          <div>
-                            <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditAddressModal(addr)}
+                            aria-label={`Edit ${addr.label || "address"}`}
+                            className="absolute top-3 right-3 inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 opacity-0 shadow-2xs transition group-hover:opacity-100 hover:border-[#1C3516]/40 hover:text-[#1C3516] focus:opacity-100 focus-visible:outline-2 focus-visible:outline-[#1C3516]"
+                          >
+                            <Pencil className="size-3.5" />
+                          </button>
+
+                          <div className="pr-9">
+                            <div className="flex items-center gap-2">
                               <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#1C3516] uppercase">
                                 <Building2 className="size-3.5" />
                                 {addr.label || "Address"}
@@ -1043,10 +1156,12 @@ export default function ProfilePage() {
                               {addr.fullName}
                             </p>
                             <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                              {addr.line1}
-                              {addr.line2 ? `, ${addr.line2}` : ""}
+                              {line1}
+                              {line2 ? `, ${line2}` : ""}
+                              {landmark ? ` · ${landmark}` : ""}
                               <br />
                               {addr.city}, {addr.state} – {addr.postalCode}
+                              {addr.country ? `, ${addr.country}` : ""}
                             </p>
                             <p className="mt-2 inline-flex items-center gap-1 text-xs text-stone-500">
                               <Phone className="size-3" />
@@ -1203,6 +1318,250 @@ export default function ProfilePage() {
               </Link>
             </div>
           </div>
+        </div>
+      )}
+
+      {editingAddressId && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit delivery address"
+          onClick={() => !savingEditAddress && setEditingAddressId(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4 backdrop-blur-[2px]"
+        >
+          <form
+            onSubmit={handleSaveAddressEdit}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between border-b border-stone-100 pb-4">
+              <div>
+                <h2 className="font-serif text-lg font-semibold text-stone-900">
+                  Edit Delivery Address
+                </h2>
+                <p className="text-xs text-stone-500">
+                  Update recipient, dispatch location, or default selection.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingEditAddress}
+                onClick={() => setEditingAddressId(null)}
+                aria-label="Close edit address dialog"
+                className="cursor-pointer rounded-xl p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  Label
+                </label>
+                <select
+                  value={editAddressForm.label}
+                  onChange={(e) =>
+                    setEditAddressForm((prev) => ({
+                      ...prev,
+                      label: normalizeAddressLabel(e.target.value),
+                    }))
+                  }
+                  className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                >
+                  <option value="Home">Home</option>
+                  <option value="Work">Work</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  Recipient Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editAddressForm.fullName}
+                  onChange={(e) =>
+                    setEditAddressForm((prev) => ({
+                      ...prev,
+                      fullName: e.target.value,
+                    }))
+                  }
+                  className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  Phone
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={editAddressForm.phone}
+                  onChange={(e) =>
+                    setEditAddressForm((prev) => ({
+                      ...prev,
+                      phone: e.target.value,
+                    }))
+                  }
+                  className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  PIN Code
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editAddressForm.postalCode}
+                  onChange={(e) =>
+                    setEditAddressForm((prev) => ({
+                      ...prev,
+                      postalCode: e.target.value,
+                    }))
+                  }
+                  className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  Address Line 1
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editAddressForm.addressLine1}
+                  onChange={(e) =>
+                    setEditAddressForm((prev) => ({
+                      ...prev,
+                      addressLine1: e.target.value,
+                    }))
+                  }
+                  className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  Address Line 2
+                </label>
+                <input
+                  type="text"
+                  value={editAddressForm.addressLine2}
+                  onChange={(e) =>
+                    setEditAddressForm((prev) => ({
+                      ...prev,
+                      addressLine2: e.target.value,
+                    }))
+                  }
+                  className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  Landmark
+                </label>
+                <input
+                  type="text"
+                  value={editAddressForm.landmark}
+                  onChange={(e) =>
+                    setEditAddressForm((prev) => ({
+                      ...prev,
+                      landmark: e.target.value,
+                    }))
+                  }
+                  className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  City
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editAddressForm.city}
+                  onChange={(e) =>
+                    setEditAddressForm((prev) => ({
+                      ...prev,
+                      city: e.target.value,
+                    }))
+                  }
+                  className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  State
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editAddressForm.state}
+                  onChange={(e) =>
+                    setEditAddressForm((prev) => ({
+                      ...prev,
+                      state: e.target.value,
+                    }))
+                  }
+                  className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-semibold text-stone-700">
+                  Country
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editAddressForm.country}
+                  onChange={(e) =>
+                    setEditAddressForm((prev) => ({
+                      ...prev,
+                      country: e.target.value,
+                    }))
+                  }
+                  className="h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs font-medium text-stone-700 sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={editAddressForm.isDefault}
+                  onChange={(e) =>
+                    setEditAddressForm((prev) => ({
+                      ...prev,
+                      isDefault: e.target.checked,
+                    }))
+                  }
+                  className="accent-[#1C3516]"
+                />
+                Set as default checkout address
+              </label>
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2 border-t border-stone-100 pt-4">
+              <button
+                type="button"
+                disabled={savingEditAddress}
+                onClick={() => setEditingAddressId(null)}
+                className="cursor-pointer rounded-xl border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEditAddress}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#1C3516] px-5 py-2 text-xs font-semibold text-white hover:bg-[#244620] disabled:opacity-60"
+              >
+                {savingEditAddress && (
+                  <Loader2 className="size-3.5 animate-spin" />
+                )}
+                Save Changes
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
