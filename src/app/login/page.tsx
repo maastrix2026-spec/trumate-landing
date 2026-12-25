@@ -8,6 +8,7 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
+  CheckCircle2,
   Eye,
   EyeOff,
   Leaf,
@@ -17,6 +18,7 @@ import {
   MapPin,
   PackageCheck,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -38,6 +40,13 @@ function LoginForm() {
   const [signedIn, setSignedIn] = useState(false);
   const [error, setError] = useState("");
   const [errorKey, setErrorKey] = useState(0);
+
+  // Forgot password modal state
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetLoading, setResetLoading] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [resetError, setResetError] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,6 +80,55 @@ function LoginForm() {
       setErrorKey((k) => k + 1);
     } finally {
       if (!success) setLoading(false);
+    }
+  };
+
+  const openForgotModal = () => {
+    setResetEmail(email.trim());
+    setResetError("");
+    setResetSent(false);
+    setForgotOpen(true);
+  };
+
+  const closeForgotModal = () => {
+    if (resetLoading) return;
+    setForgotOpen(false);
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (resetLoading) return;
+
+    const targetEmail = resetEmail.trim().toLowerCase();
+    if (!targetEmail) {
+      setResetError("Please enter your email address.");
+      return;
+    }
+
+    setResetError("");
+    setResetLoading(true);
+
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: targetEmail }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setResetError(
+          data?.error || "Unable to send reset link. Please try again.",
+        );
+        return;
+      }
+
+      setResetSent(true);
+      toast.success("Password reset instructions sent if the account exists.");
+    } catch {
+      setResetError("Something went wrong. Please try again.");
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -254,6 +312,13 @@ function LoginForm() {
                 >
                   Password
                 </label>
+                <button
+                  type="button"
+                  onClick={openForgotModal}
+                  className="cursor-pointer text-xs font-semibold text-[#1C3516] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1C3516]"
+                >
+                  Forgot password?
+                </button>
               </div>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3.5 top-1/2 size-4.5 -translate-y-1/2 text-stone-400" />
@@ -332,6 +397,133 @@ function LoginForm() {
           </form>
         </div>
       </section>
+
+      {/* Forgot Password Modal */}
+      {forgotOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Reset password"
+          onClick={closeForgotModal}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4 backdrop-blur-[2px]"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-4">
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-stone-900">
+                  Reset your password
+                </h2>
+                <p className="mt-1 text-xs text-stone-500">
+                  Enter your account email and we&apos;ll send a secure reset
+                  link.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={resetLoading}
+                onClick={closeForgotModal}
+                aria-label="Close reset password dialog"
+                className="cursor-pointer rounded-xl p-1.5 text-stone-400 transition hover:bg-stone-100 hover:text-stone-800 disabled:opacity-50"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {resetSent ? (
+              <div className="mt-5 space-y-4">
+                <div className="flex items-start gap-3 rounded-2xl border border-[#1C3516]/20 bg-[#1C3516]/5 p-4 text-sm text-stone-800">
+                  <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-[#1C3516]" />
+                  <div>
+                    <p className="font-semibold text-[#1C3516]">
+                      Check your inbox
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-stone-600">
+                      If an account exists for{" "}
+                      <span className="font-medium text-stone-900">
+                        {resetEmail.trim()}
+                      </span>
+                      , we&apos;ve sent a password reset link. It expires in 15
+                      minutes.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={closeForgotModal}
+                  className="flex h-11 w-full cursor-pointer items-center justify-center rounded-xl bg-[#1C3516] text-sm font-semibold text-white transition hover:bg-[#244620]"
+                >
+                  Back to sign in
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleForgotSubmit} className="mt-5 space-y-4">
+                {resetError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 rounded-xl border border-red-100 bg-red-50/70 p-3 text-xs text-red-800"
+                  >
+                    <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-600" />
+                    <p>{resetError}</p>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="forgot-email"
+                    className="mb-1.5 block text-xs font-bold tracking-wider text-stone-700 uppercase"
+                  >
+                    Email Address
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-stone-400" />
+                    <input
+                      id="forgot-email"
+                      type="email"
+                      required
+                      autoFocus
+                      autoComplete="email"
+                      disabled={resetLoading}
+                      value={resetEmail}
+                      onChange={(e) => setResetEmail(e.target.value)}
+                      placeholder="you@company.com"
+                      className="h-11 w-full rounded-xl border border-stone-200 bg-white pl-10 pr-4 text-sm text-stone-900 placeholder:text-stone-400 outline-none transition focus:border-[#1C3516]/60 focus:ring-2 focus:ring-[#1C3516]/12 disabled:bg-stone-50"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={resetLoading}
+                    onClick={closeForgotModal}
+                    className="cursor-pointer rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-60"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={resetLoading}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#1C3516] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#244620] disabled:opacity-60"
+                  >
+                    {resetLoading ? (
+                      <>
+                        <Loader2 className="size-3.5 animate-spin" />
+                        Sending…
+                      </>
+                    ) : (
+                      "Send reset link"
+                    )}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </main>
   );
 }
