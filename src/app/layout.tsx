@@ -4,16 +4,19 @@ import "./globals.css";
 import { cn } from "@/lib/utils";
 import { Toaster } from "sonner";
 import { GoogleTagManager } from "@next/third-parties/google";
+import { CartProvider } from "@/components/cart/CartProvider";
+import CartDrawer from "@/components/cart/CartDrawer";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const inter = Inter({ subsets: ["latin"] });
 
 const SITE_URL = "https://www.trumategroup.com";
-const gtmId = process.env.NEXT_PUBLIC_GTM_ID; 
+const gtmId = process.env.NEXT_PUBLIC_GTM_ID;
 
 export const metadata: Metadata = {
   title: {
-    default: "Trumate | Biodegradable Tableware, Packaging & Pure Spices in Bhubaneswar",
+    default:
+      "Trumate | Biodegradable Tableware, Packaging & Pure Spices in Bhubaneswar",
     template: "%s | Trumate Bhubaneswar",
   },
   description:
@@ -44,7 +47,8 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   openGraph: {
-    title: "Trumate | Biodegradable Tableware, Packaging & Pure Spices in Bhubaneswar",
+    title:
+      "Trumate | Biodegradable Tableware, Packaging & Pure Spices in Bhubaneswar",
     description:
       "Eco-friendly biodegradable tableware, commercial packaging, and pure kitchen spices in Bhubaneswar, Odisha. Bulk & retail supply for kitchens, restaurants, and events.",
     url: SITE_URL,
@@ -53,7 +57,7 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/og-image.jpg", // Add a 1200x630 image in /public/og-image.jpg
+        url: "/og-image.jpg",
         width: 1200,
         height: 630,
         alt: "Trumate biodegradable tableware, packaging & spices in Bhubaneswar",
@@ -85,7 +89,7 @@ const localBusinessJsonLd = {
   "@type": "Store",
   name: "Trumate",
   url: SITE_URL,
-  logo: `${SITE_URL}/logo.png`, 
+  logo: `${SITE_URL}/logo.png`,
   image: `${SITE_URL}/og-image.jpg`,
   description:
     "Biodegradable tableware, eco-friendly packaging, garbage & carry bags, and pure kitchen spices supplier in Bhubaneswar, Odisha.",
@@ -93,7 +97,7 @@ const localBusinessJsonLd = {
     "@type": "PostalAddress",
     addressLocality: "Bhubaneswar",
     addressRegion: "Odisha",
-    postalCode: "751001", // Update with your exact PIN code
+    postalCode: "751001",
     addressCountry: "IN",
   },
   geo: {
@@ -120,12 +124,17 @@ export default function RootLayout({
       <body className={inter.className}>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessJsonLd) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(localBusinessJsonLd),
+          }}
         />
-        <main>
-          <Toaster position="top-right" />
-          {children}
-        </main>
+        <CartProvider>
+          <main>
+            <Toaster position="top-right" />
+            {children}
+          </main>
+          <CartDrawer />
+        </CartProvider>
       </body>
     </html>
   );

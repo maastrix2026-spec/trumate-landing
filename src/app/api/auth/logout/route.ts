@@ -1,16 +1,11 @@
 import { NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME, getSessionCookieOptions } from "@/lib/auth";
+import { getUserSessionCookieOptions, USER_SESSION_COOKIE_NAME } from "@/lib/user-auth";
 
 export async function POST() {
-  const res = NextResponse.json({
-    success: true,
-    message: "Logged out",
-  });
-
-  res.cookies.set(SESSION_COOKIE_NAME, "", {
-    ...getSessionCookieOptions(),
+  const res = NextResponse.json({ ok: true });
+  res.cookies.set(USER_SESSION_COOKIE_NAME, "", {
+    ...getUserSessionCookieOptions(),
     maxAge: 0,
   });
-
   return res;
 }

@@ -4,8 +4,18 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ChevronRight, ImageOff, ArrowLeft } from "lucide-react";
+import {
+  ChevronRight,
+  ImageOff,
+  ArrowLeft,
+  Minus,
+  Plus,
+  ShoppingBag,
+} from "lucide-react";
+import { toast } from "sonner";
 import Markdown from "@/components/Markdown";
+import { useCart } from "@/components/cart/CartProvider";
+import { openCartDrawer } from "@/components/cart/CartDrawer";
 
 /* ---------- Types ---------- */
 
@@ -243,6 +253,7 @@ function Breadcrumb({ product }: { product: Product }) {
 /* ---------- Main product block ---------- */
 
 function ProductDetail({ product }: { product: Product }) {
+  const { addItem } = useCart();
   const variants = useMemo(() => product.variants ?? [], [product.variants]);
   const hasVariants = variants.length > 0;
 
@@ -253,6 +264,7 @@ function ProductDetail({ product }: { product: Product }) {
       : new URLSearchParams(window.location.search).get("variant"),
   );
   const variant = hasVariants ? pickVariant(variants, variantId) : undefined;
+  const [quantity, setQuantity] = useState(1);
 
   /* Gallery: one stable list, so thumbnails don't reshuffle when the variant changes */
   const [failed, setFailed] = useState<Set<string>>(new Set());
@@ -296,6 +308,7 @@ function ProductDetail({ product }: { product: Product }) {
 
   const selectVariant = (v: Variant) => {
     setVariantId(v._id);
+    setQuantity(1);
     if (v.image) setActiveSrc(v.image);
     const url = new URL(window.location.href);
     url.searchParams.set("variant", v._id);
@@ -319,11 +332,43 @@ function ProductDetail({ product }: { product: Product }) {
   const sku = (hasVariants ? variant?.sku : product.sku) || product.sku;
   const discount = discountOf(price, compareAt);
   const availability = getAvailability(live, stock);
-  const canRequest = live && availability.label !== "Out of stock";
+
+  const maxQty = stock !== undefined && stock > 0 ? stock : 99;
+  const canAddToCart =
+    live &&
+    availability.label !== "Out of stock" &&
+    typeof price === "number" &&
+    price > 0;
 
   const quoteParams = new URLSearchParams({ product: product.slug });
   if (variant) quoteParams.set("variant", variant._id);
   const quoteHref = `/bulk-orders?${quoteParams.toString()}`;
+
+  const handleAddToCart = () => {
+    if (!canAddToCart || !price) return;
+    const clampedQty = Math.min(Math.max(1, quantity), maxQty);
+    const cartItemId = variant
+      ? `${product._id}:${variant._id}`
+      : product._id;
+
+    addItem(
+      {
+        productId: cartItemId,
+        slug: product.slug,
+        name: variant ? `${product.name} (${variant.label})` : product.name,
+        price,
+        image: variant?.image || product.image || product.gallery?.[0],
+      },
+      clampedQty,
+    );
+
+    toast.success(`Added ${clampedQty} × ${product.name} to cart`, {
+      action: {
+        label: "View Cart",
+        onClick: () => openCartDrawer(),
+      },
+    });
+  };
 
   const specs: { label: string; value: string }[] = [
     { label: "SKU", value: sku || "-" },
@@ -408,30 +453,78 @@ function ProductDetail({ product }: { product: Product }) {
             {availability.label}
           </p>
 
-          {/* Actions */}
-          <div className="mt-5 hidden gap-3 sm:flex">
-            {canRequest ? (
+          {/* Primary: Quantity + Add to cart | Secondary: Bulk quote */}
+          <div className="mt-5 hidden flex-col gap-3 sm:flex">
+            <div className="flex items-stretch gap-3">
+              {canAddToCart && (
+                <div
+                  className="inline-flex h-12 items-center rounded-lg border border-stone-300 bg-white"
+                  role="group"
+                  aria-label="Quantity"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    disabled={quantity <= 1}
+                    aria-label="Decrease quantity"
+                    className="flex h-full w-10 cursor-pointer items-center justify-center text-stone-700 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Minus className="size-4" />
+                  </button>
+                  <span className="min-w-10 text-center text-sm font-semibold tabular-nums">
+                    {Math.min(quantity, maxQty)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
+                    disabled={quantity >= maxQty}
+                    aria-label="Increase quantity"
+                    className="flex h-full w-10 cursor-pointer items-center justify-center text-stone-700 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Plus className="size-4" />
+                  </button>
+                </div>
+              )}
+
+              {canAddToCart ? (
+                <button
+                  type="button"
+                  onClick={handleAddToCart}
+                  className="inline-flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#1C3516] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#244620] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1C3516]"
+                >
+                  <ShoppingBag className="size-4" />
+                  Add to cart
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex h-12 flex-1 cursor-not-allowed items-center justify-center rounded-lg border border-stone-300 bg-white text-sm font-medium text-stone-400"
+                >
+                  {!live
+                    ? "Not available yet"
+                    : availability.label === "Out of stock"
+                      ? "Out of stock"
+                      : "Price on request"}
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
               <Link
                 href={quoteHref}
-                className="inline-flex h-12 flex-1 items-center justify-center rounded-lg bg-[#1C3516] px-6 text-sm font-medium text-white transition-colors hover:bg-[#244620] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1C3516]"
+                className="inline-flex h-10 flex-1 items-center justify-center rounded-lg border border-stone-300 bg-white px-4 text-xs font-semibold tracking-wide text-stone-700 transition-colors hover:border-[#1C3516] hover:text-[#1C3516]"
               >
                 Request bulk quote
               </Link>
-            ) : (
-              <button
-                disabled
-                className="inline-flex h-12 flex-1 cursor-not-allowed items-center justify-center rounded-lg border border-stone-300 text-sm font-medium text-stone-400"
+              <Link
+                href="/products"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-4 text-xs font-semibold text-stone-700 transition-colors hover:bg-stone-50"
               >
-                {live ? "Currently unavailable" : "Not available yet"}
-              </button>
-            )}
-            <Link
-              href="/products"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-5 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50"
-            >
-              <ArrowLeft className="size-4" />
-              Catalog
-            </Link>
+                <ArrowLeft className="size-3.5" />
+                Catalog
+              </Link>
+            </div>
           </div>
 
           {/* Specs */}
@@ -464,7 +557,7 @@ function ProductDetail({ product }: { product: Product }) {
 
       {/* Sticky mobile action bar */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 px-4 py-3 backdrop-blur sm:hidden">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <div className="min-w-0">
             <p className="truncate text-xs text-stone-500">
               {product.name}
@@ -474,21 +567,33 @@ function ProductDetail({ product }: { product: Product }) {
               {price ? inr.format(price) : "Price on request"}
             </p>
           </div>
-          {canRequest ? (
+
+          <div className="ml-auto flex items-center gap-2">
             <Link
               href={quoteHref}
-              className="ml-auto inline-flex h-11 shrink-0 items-center justify-center rounded-lg bg-[#1C3516] px-5 text-sm font-medium text-white"
+              className="inline-flex h-10 items-center justify-center rounded-lg border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700"
             >
-              Request quote
+              Bulk quote
             </Link>
-          ) : (
-            <button
-              disabled
-              className="ml-auto h-11 shrink-0 rounded-lg border border-stone-300 px-5 text-sm font-medium text-stone-400"
-            >
-              Unavailable
-            </button>
-          )}
+            {canAddToCart ? (
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#1C3516] px-4 text-xs font-semibold text-white"
+              >
+                <ShoppingBag className="size-3.5" />
+                Add
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="h-10 shrink-0 rounded-lg border border-stone-300 px-3 text-xs font-medium text-stone-400"
+              >
+                Unavailable
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </>
