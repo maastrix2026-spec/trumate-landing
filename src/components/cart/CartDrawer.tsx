@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
+import Image from "next/image";
 
 export const OPEN_CART_EVENT = "trumate:open-cart";
 
@@ -158,7 +159,7 @@ export default function CartDrawer() {
                     className="group flex gap-3.5 rounded-2xl border border-stone-200/80 bg-white p-3.5 shadow-2xs transition hover:border-stone-300"
                   >
                     {item.image ? (
-                      <img
+                      <Image
                         src={item.image}
                         alt={item.name}
                         className="size-20 shrink-0 rounded-xl border border-stone-100 bg-stone-100 object-cover"

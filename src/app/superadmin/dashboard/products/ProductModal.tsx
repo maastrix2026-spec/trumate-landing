@@ -186,7 +186,7 @@ export default function ProductModal({
           ? productToEdit.images.slice(1)
           : [];
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+       
       const existingVariants: VariantRow[] = Array.isArray(
         productToEdit.variants,
       )

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
+import Image from "next/image";
 
 const slides = [
   {
@@ -214,7 +215,7 @@ export default function HeroCarousel() {
                 <div className="lg:col-span-5 flex items-center justify-center order-1 lg:order-2">
                   <div className="relative w-full max-w-[280px] sm:max-w-sm md:max-w-md lg:max-w-lg aspect-[4/3] flex items-center justify-center">
                     <div className="absolute inset-0 bg-[#1C3516]/10 rounded-full blur-3xl -z-10 transform scale-90"></div>
-                    <img
+                    <Image
                       src={slide.image}
                       alt={slide.title}
                       draggable={false}

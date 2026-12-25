@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Tag, Sparkles, ArrowRight } from "lucide-react";
+import Image from "next/image";
 
 export default function DealsSection() {
   return (
@@ -30,7 +31,7 @@ export default function DealsSection() {
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent z-10"></div>
             {/* Background Image */}
             <div className="absolute inset-0 bg-stone-800 transition-transform duration-700 group-hover:scale-105">
-              <img
+              <Image
                 src="/garbage-bag.jpg"
                 alt="Compostable Garbage Bags Bulk Pack"
                 className="w-full h-full object-cover object-top opacity-80"
@@ -66,7 +67,7 @@ export default function DealsSection() {
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent z-10"></div>
             {/* Background Image */}
             <div className="absolute inset-0 bg-stone-800 transition-transform duration-700 group-hover:scale-105">
-              <img
+              <Image
                 src="/carrybag.jpeg"
                 alt="Eco-Friendly Compostable Carry Bags"
                 className="w-full h-full object-cover object-center opacity-80"

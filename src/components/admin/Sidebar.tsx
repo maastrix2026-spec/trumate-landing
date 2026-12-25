@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 import type { Permission } from "@/lib/iam";
+import Image from "next/image";
 
 interface NavItem {
   name: string;
@@ -152,7 +153,7 @@ export default function Sidebar() {
         {/* Brand Header */}
         <div className="flex items-center gap-3 border-b border-zinc-800/80 px-4 py-4">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-stone-200/80 bg-[#FAF7F2] p-1">
-            <img
+            <Image
               src="/logo.png"
               alt="Trumate Group logo"
               className="h-full w-full object-contain"

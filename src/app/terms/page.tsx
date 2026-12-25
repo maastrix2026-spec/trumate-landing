@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileText, Shield, Scale, Mail, ArrowRight } from "lucide-react";
+import { FileText, Mail, ArrowRight } from "lucide-react";
 
 export default function TermsAndConditionsPage() {
   return (
@@ -37,7 +37,7 @@ export default function TermsAndConditionsPage() {
           <section className="space-y-3">
             <h2 className="text-xl sm:text-2xl font-serif text-[#1C3516]">2. Use of Our Website</h2>
             <p className="text-sm sm:text-base leading-relaxed text-stone-600">
-              You agree to use our website only for lawful purposes and in a way that does not infringe the rights of, restrict, or inhibit anyone else's use and enjoyment of Trumate. Unauthorized use of this website may give rise to a claim for damages and/or be a criminal offense.
+              You agree to use our website only for lawful purposes and in a way that does not infringe the rights of, restrict, or inhibit anyone else&#39;s use and enjoyment of Trumate. Unauthorized use of this website may give rise to a claim for damages and/or be a criminal offense.
             </p>
           </section>
 

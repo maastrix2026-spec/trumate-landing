@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import Image from "next/image";
 
 type OrderStatus =
   | "Pending"
@@ -367,7 +368,7 @@ export default function OrderDetailsPage() {
                     className="flex gap-4 py-4 first:pt-0 last:pb-0"
                   >
                     {item.image ? (
-                      <img
+                      <Image
                         src={item.image}
                         alt={item.name}
                         className="size-20 shrink-0 rounded-2xl border border-stone-100 bg-stone-100 object-cover"

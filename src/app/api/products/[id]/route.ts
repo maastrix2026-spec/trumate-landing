@@ -63,7 +63,7 @@ export async function PUT(req: NextRequest, { params }: RouteParams) {
     const body = await req.json();
 
     // Strip immutable fields if sent by the client
-    const { _id, __v, createdAt, ...updateData } = body;
+    const { ...updateData } = body;
 
     const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
     const isValidUrl = (val: unknown): val is string =>
