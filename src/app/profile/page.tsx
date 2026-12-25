@@ -34,6 +34,7 @@ import { useCart } from "@/components/cart/CartProvider";
 import { openCartDrawer } from "@/components/cart/CartDrawer";
 
 type ProfileTab = "overview" | "orders" | "addresses" | "security";
+export const dynamic = "force-dynamic";
 
 type SessionUser = {
   id?: string;
