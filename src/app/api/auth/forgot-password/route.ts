@@ -17,7 +17,9 @@ function hashToken(rawToken: string): string {
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
-    const email = String(body?.email ?? "").trim().toLowerCase();
+    const email = String(body?.email ?? "")
+      .trim()
+      .toLowerCase();
 
     if (!email) {
       return NextResponse.json(
@@ -51,7 +53,7 @@ export async function POST(req: Request) {
     });
 
     const origin =
-      process.env.NEXT_PUBLIC_APP_URL ||
+      process.env.NEXT_PUBLIC_SITE_URL ||
       new URL(req.url).origin ||
       "https://trumategroup.com";
     const resetUrl = `${origin}/reset-password?token=${rawToken}`;
