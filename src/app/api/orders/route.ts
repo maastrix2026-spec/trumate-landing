@@ -1,10 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import {after, NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import mongoose from "mongoose";
 import connectDB from "@/lib/db";
 import { getSessionCustomer } from "@/lib/user-auth";
 import Order, { IOrderItem } from "@/models/Order";
 import Product, { IProduct } from "@/models/Product";
+import { sendOrderCreatedEmail } from "@/lib/mailer";
 
 type IncomingCartItem = {
   productId: string; // Supports "<productId>" or "<productId>:<variantId>"
@@ -301,6 +302,47 @@ export async function POST(req: NextRequest) {
       notes: notes || undefined,
       gstin: gstin || undefined,
     });
+
+    const emailPayload = {
+      to: customer.email,
+      customerName: customer.name,
+      orderNumber: order.orderNumber,
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      status: order.status,
+      subtotal: order.subtotal,
+      shippingFee: order.shippingFee,
+      taxAmount: order.taxAmount,
+      totalAmount: order.totalAmount,
+      gstin: order.gstin,
+      notes: order.notes,
+      items: orderItems.map((item) => ({
+        name: item.name,
+        variantLabel: item.variantLabel,
+        sku: item.sku,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        lineTotal: item.lineTotal,
+      })),
+      shippingAddress: order.shippingAddress,
+    };
+
+    const dispatchOrderEmail = async () => {
+      try {
+        await sendOrderCreatedEmail(emailPayload);
+      } catch (mailErr) {
+        console.error(
+          `Order confirmation email failed for ${order.orderNumber}:`,
+          mailErr
+        );
+      }
+    };
+
+    if (typeof after === "function") {
+      after(dispatchOrderEmail);
+    } else {
+      void dispatchOrderEmail();
+    }
 
     return NextResponse.json(
       {

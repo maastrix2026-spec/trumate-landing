@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 import connectDB from "@/lib/db";
 import Order from "@/models/Order";
 import { requirePermission } from "@/lib/auth";
+import { sendOrderStatusUpdatedEmail } from "@/lib/mailer";
 
 const ALLOWED_STATUSES = new Set([
   "Pending",
@@ -97,6 +98,17 @@ export async function PATCH(
 
     await connectDB();
 
+    const existing = await Order.findById(id)
+      .select("status paymentStatus tracking")
+      .lean();
+
+    if (!existing) {
+      return NextResponse.json(
+        { success: false, message: "Order not found" },
+        { status: 404 },
+      );
+    }
+
     const updated = await Order.findByIdAndUpdate(
       id,
       { $set: setFields },
@@ -110,6 +122,55 @@ export async function PATCH(
         { success: false, message: "Order not found" },
         { status: 404 },
       );
+    }
+
+    const populatedUser =
+      updated.user && typeof updated.user === "object"
+        ? (updated.user as { name?: string; email?: string })
+        : null;
+
+    const statusChanged = existing.status !== updated.status;
+    const paymentChanged = existing.paymentStatus !== updated.paymentStatus;
+    const trackingChanged =
+      Boolean(setFields["tracking.carrier"]) ||
+      Boolean(setFields["tracking.trackingCode"]) ||
+      (existing.tracking?.carrier ?? "") !==
+        (updated.tracking?.carrier ?? "") ||
+      (existing.tracking?.trackingCode ?? "") !==
+        (updated.tracking?.trackingCode ?? "");
+
+    if (
+      populatedUser?.email &&
+      (statusChanged || paymentChanged || trackingChanged)
+    ) {
+      const emailPayload = {
+        to: populatedUser.email,
+        customerName: populatedUser.name,
+        orderNumber: updated.orderNumber,
+        previousStatus: existing.status,
+        status: updated.status,
+        previousPaymentStatus: existing.paymentStatus,
+        paymentStatus: updated.paymentStatus,
+        totalAmount: updated.totalAmount,
+        tracking: updated.tracking,
+      };
+
+      const dispatchStatusEmail = async () => {
+        try {
+          await sendOrderStatusUpdatedEmail(emailPayload);
+        } catch (mailErr) {
+          console.error(
+            `Order status email failed for ${updated.orderNumber}:`,
+            mailErr,
+          );
+        }
+      };
+
+      if (typeof after === "function") {
+        after(dispatchStatusEmail);
+      } else {
+        void dispatchStatusEmail();
+      }
     }
 
     return NextResponse.json({

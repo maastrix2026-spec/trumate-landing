@@ -53,11 +53,36 @@ const EMPTY_FORM = {
   isDefault: false,
 };
 
-const PAYMENT_OPTIONS: { value: PaymentMethod; label: string; hint: string }[] = [
-  { value: "COD", label: "Cash on Delivery", hint: "Pay upon dispatch arrival" },
-  { value: "UPI", label: "UPI", hint: "Instant enterprise or scan pay" },
-  { value: "Bank Transfer", label: "Bank Transfer", hint: "NEFT / RTGS for B2B" },
-  { value: "Card", label: "Card", hint: "Debit or corporate credit card" },
+const PAYMENT_OPTIONS: {
+  value: PaymentMethod;
+  label: string;
+  hint: string;
+  enabled: boolean;
+}[] = [
+  {
+    value: "COD",
+    label: "Cash on Delivery",
+    hint: "Pay upon dispatch arrival",
+    enabled: true,
+  },
+  {
+    value: "UPI",
+    label: "UPI",
+    hint: "Coming soon",
+    enabled: false,
+  },
+  {
+    value: "Bank Transfer",
+    label: "Bank Transfer",
+    hint: "Coming soon",
+    enabled: false,
+  },
+  {
+    value: "Card",
+    label: "Card",
+    hint: "Coming soon",
+    enabled: false,
+  },
 ];
 
 export default function CheckoutPage() {
@@ -453,23 +478,35 @@ export default function CheckoutPage() {
                 Payment &amp; Billing
               </h2>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+<div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {PAYMENT_OPTIONS.map((opt) => {
-                  const active = paymentMethod === opt.value;
+                  const active = opt.enabled && paymentMethod === opt.value;
                   return (
                     <button
                       key={opt.value}
                       type="button"
-                      onClick={() => setPaymentMethod(opt.value)}
-                      className={`cursor-pointer rounded-xl border p-3.5 text-left transition ${
-                        active
-                          ? "border-[#1C3516] bg-[#1C3516]/5 ring-1 ring-[#1C3516]"
-                          : "border-stone-200 bg-white hover:border-stone-400"
+                      disabled={!opt.enabled}
+                      onClick={() => {
+                        if (opt.enabled) setPaymentMethod(opt.value);
+                      }}
+                      className={`rounded-xl border p-3.5 text-left transition ${
+                        !opt.enabled
+                          ? "cursor-not-allowed border-stone-200 bg-stone-50 opacity-60"
+                          : active
+                            ? "cursor-pointer border-[#1C3516] bg-[#1C3516]/5 ring-1 ring-[#1C3516]"
+                            : "cursor-pointer border-stone-200 bg-white hover:border-stone-400"
                       }`}
                     >
-                      <p className="text-sm font-semibold text-stone-900">
-                        {opt.label}
-                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-stone-900">
+                          {opt.label}
+                        </p>
+                        {!opt.enabled && (
+                          <span className="rounded bg-stone-200/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-stone-600">
+                            Coming soon
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-0.5 text-xs text-stone-500">{opt.hint}</p>
                     </button>
                   );
