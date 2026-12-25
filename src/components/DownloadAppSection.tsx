@@ -35,6 +35,7 @@ export default function AppDownloadSection() {
             toast.dismiss(loadingToast);
             // toast.success("Download started successfully!");
           } catch (error) {
+            console.log(error)
             toast.dismiss(loadingToast);
             toast.error("Download failed. Please try again.");
           }

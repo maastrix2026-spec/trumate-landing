@@ -1,4 +1,5 @@
 import { ShieldCheck, CreditCard, Truck, Headphones, PackageCheck, Leaf } from "lucide-react";
+import Image from "next/image";
 
 const features = [
   {
@@ -34,7 +35,7 @@ export default function WhyChooseUs() {
       
       {/* Background Image Container */}
       <div className="absolute inset-0 z-0">
-        <img
+        <Image
           src="/bg-2.webp"
           alt="Eco friendly background"
           className="w-full h-full object-cover opacity-40"

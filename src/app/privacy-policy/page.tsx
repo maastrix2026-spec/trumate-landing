@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Shield, Lock, FileText, ArrowLeft, Mail, CheckCircle } from "lucide-react";
+import { Shield, ArrowLeft, Mail } from "lucide-react";
 
 export default function PrivacyPolicyPage() {
   return (
@@ -165,7 +165,7 @@ export default function PrivacyPolicyPage() {
               Policy Updates and Revisions
             </h2>
             <p className="text-xs md:text-sm text-stone-600 leading-relaxed">
-              We retain the flexibility to modify, update, or revise this Privacy Policy periodically to match corporate growth or regulatory adaptations. Notice of modifications will be clearly signaled via a revised "Last Updated" dateline at the top of this documentation page.
+              We retain the flexibility to modify, update, or revise this Privacy Policy periodically to match corporate growth or regulatory adaptations. Notice of modifications will be clearly signaled via a revised &quot;Last Updated&ldquo; dateline at the top of this documentation page.
             </p>
           </section>
 

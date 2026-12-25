@@ -1,4 +1,4 @@
-import { Star, Quote, CheckCircle2 } from "lucide-react";
+import { Star, Quote } from "lucide-react";
 
 const testimonials = [
   {

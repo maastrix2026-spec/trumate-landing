@@ -8,17 +8,6 @@ export async function POST(req: NextRequest) {
   try {
     await connectDB();
 
-    const existingCount = await AdminUser.countDocuments();
-    // if (existingCount > 0) {
-    //   return NextResponse.json(
-    //     {
-    //       success: false,
-    //       message: "Seed already completed. Admin users already exist.",
-    //     },
-    //     { status: 403 },
-    //   );
-    // }
-
     const body = await req.json();
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const email =
