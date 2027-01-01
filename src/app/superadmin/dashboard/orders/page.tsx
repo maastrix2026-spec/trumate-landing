@@ -9,6 +9,7 @@ import {
   Clock,
   Eye,
   FileText,
+  History,
   IndianRupee,
   LayoutDashboard,
   Loader2,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import OrderReceiptModal from "@/components/admin/OrderReceiptModal";
+import OrderActivityLog from "@/components/admin/OrderActivityLog";
 
 type OrderStatus =
   | "Pending"
@@ -166,6 +168,9 @@ export default function SuperadminOrdersPage() {
   const [paymentFilter, setPaymentFilter] = useState<string>("all");
   const [receiptOpen, setReceiptOpen] = useState(false);
 
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
+
   // Inspector & fulfillment drawer
   const [selected, setSelected] = useState<AdminOrder | null>(null);
   const [draftStatus, setDraftStatus] = useState<OrderStatus>("Confirmed");
@@ -263,6 +268,7 @@ export default function SuperadminOrdersPage() {
           : prev,
       );
       toast.success(`Order ${selected.orderNumber} updated`);
+      setActivityRefreshKey((k) => k + 1);
       void loadOrders();
     } finally {
       setSaving(false);
@@ -507,7 +513,10 @@ export default function SuperadminOrdersPage() {
       {/* Order Fulfillment Drawer */}
       {selected && (
         <div
-          onClick={() => setSelected(null)}
+          onClick={() => {
+            setSelected(null);
+            setActivityOpen(false);
+          }}
           className="fixed inset-0 z-50 flex justify-end bg-stone-950/45 backdrop-blur-[2px]"
         >
           <aside
@@ -533,6 +542,14 @@ export default function SuperadminOrdersPage() {
                     >
                       <FileText className="h-3 w-3" />
                       Receipt
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActivityOpen(true)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-stone-200 bg-[#FAF9F5] px-2.5 py-0.5 text-xs font-medium text-stone-700 hover:border-[#1C3516]/40 hover:text-[#1C3516]"
+                    >
+                      <History className="h-3 w-3" />
+                      Activity
                     </button>
                   </div>
                   <p className="mt-1 text-xs text-stone-500">
@@ -717,10 +734,50 @@ export default function SuperadminOrdersPage() {
         </div>
       )}
       <OrderReceiptModal
-  order={selected}
-  open={receiptOpen}
-  onClose={() => setReceiptOpen(false)}
-/>
+        order={selected}
+        open={receiptOpen}
+        onClose={() => setReceiptOpen(false)}
+      />
+      {selected && activityOpen && (
+        <div
+          onClick={() => setActivityOpen(false)}
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-stone-950/55 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Order activity for ${selected.orderNumber}`}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-stone-200 bg-[#FAF9F5] px-5 py-3.5">
+              <div>
+                <h3 className="text-sm font-semibold text-stone-900">
+                  Order Activity Log
+                </h3>
+                <p className="font-mono text-[11px] text-stone-500">
+                  {selected.orderNumber}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivityOpen(false)}
+                className="cursor-pointer rounded-lg p-1.5 text-stone-500 hover:bg-stone-200/70 hover:text-stone-900"
+                aria-label="Close activity log"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto p-5">
+              <OrderActivityLog
+                orderId={selected.id}
+                refreshKey={activityRefreshKey}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
