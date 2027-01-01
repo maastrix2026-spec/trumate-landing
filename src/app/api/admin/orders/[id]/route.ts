@@ -4,6 +4,7 @@ import connectDB from "@/lib/db";
 import Order from "@/models/Order";
 import { requirePermission } from "@/lib/auth";
 import { sendOrderStatusUpdatedEmail } from "@/lib/mailer";
+import { recordOrderActivity } from "@/lib/orderActivity";
 
 const ALLOWED_STATUSES = new Set([
   "Pending",
@@ -99,7 +100,7 @@ export async function PATCH(
     await connectDB();
 
     const existing = await Order.findById(id)
-      .select("status paymentStatus tracking")
+      .select("orderNumber status paymentStatus tracking")
       .lean();
 
     if (!existing) {
@@ -138,6 +139,103 @@ export async function PATCH(
         (updated.tracking?.carrier ?? "") ||
       (existing.tracking?.trackingCode ?? "") !==
         (updated.tracking?.trackingCode ?? "");
+
+    const actor = (auth as { user?: { id?: string; email?: string } }).user;
+
+    const prevCarrier = existing.tracking?.carrier ?? "";
+    const prevCode = existing.tracking?.trackingCode ?? "";
+    const nextCarrier = updated.tracking?.carrier ?? "";
+    const nextCode = updated.tracking?.trackingCode ?? "";
+
+    const trackingActuallyChanged =
+      prevCarrier !== nextCarrier || prevCode !== nextCode;
+
+    const activityTasks: Promise<void>[] = [];
+
+    if (statusChanged) {
+      activityTasks.push(
+        recordOrderActivity({
+          orderId: updated._id,
+          orderNumber: updated.orderNumber,
+          action: "STATUS_CHANGED",
+          actorType: "admin",
+          actorId: actor?.id,
+          actorEmail: actor?.email,
+          from: existing.status,
+          to: updated.status,
+        }),
+      );
+    }
+
+    if (paymentChanged) {
+      activityTasks.push(
+        recordOrderActivity({
+          orderId: updated._id,
+          orderNumber: updated.orderNumber,
+          action: "PAYMENT_CHANGED",
+          actorType: "admin",
+          actorId: actor?.id,
+          actorEmail: actor?.email,
+          from: existing.paymentStatus,
+          to: updated.paymentStatus,
+        }),
+      );
+    }
+
+    if (trackingActuallyChanged) {
+      const prevLabel = [prevCarrier, prevCode].filter(Boolean).join(" · ");
+      const nextLabel = [nextCarrier, nextCode].filter(Boolean).join(" · ");
+      activityTasks.push(
+        recordOrderActivity({
+          orderId: updated._id,
+          orderNumber: updated.orderNumber,
+          action: "TRACKING_UPDATED",
+          actorType: "admin",
+          actorId: actor?.id,
+          actorEmail: actor?.email,
+          from: prevLabel || undefined,
+          to: nextLabel || "Cleared",
+        }),
+      );
+    }
+
+    const dispatchSideEffects = async () => {
+      if (activityTasks.length > 0) {
+        await Promise.allSettled(activityTasks);
+      }
+
+      if (
+        populatedUser?.email &&
+        (statusChanged || paymentChanged || trackingActuallyChanged)
+      ) {
+        try {
+          await sendOrderStatusUpdatedEmail({
+            to: populatedUser.email,
+            customerName: populatedUser.name,
+            orderNumber: updated.orderNumber,
+            previousStatus: existing.status,
+            status: updated.status,
+            previousPaymentStatus: existing.paymentStatus,
+            paymentStatus: updated.paymentStatus,
+            totalAmount: updated.totalAmount,
+            tracking: updated.tracking,
+          });
+        } catch (mailErr) {
+          console.error(
+            `Order status email failed for ${updated.orderNumber}:`,
+            mailErr,
+          );
+        }
+      }
+    };
+
+    if (activityTasks.length > 0 || populatedUser?.email) {
+      if (typeof after === "function") {
+        after(dispatchSideEffects);
+      } else {
+        void dispatchSideEffects();
+      }
+    }
 
     if (
       populatedUser?.email &&

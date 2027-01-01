@@ -38,6 +38,8 @@ export default function WhyChooseUs() {
         <Image
           src="/bg-2.webp"
           alt="Eco friendly background"
+          width={1920}
+          height={1080}
           className="w-full h-full object-cover opacity-40"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/70"></div>

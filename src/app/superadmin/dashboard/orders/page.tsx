@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Eye,
   IndianRupee,
+  LayoutDashboard,
   Loader2,
   MapPin,
   RefreshCw,
@@ -271,7 +272,7 @@ export default function SuperadminOrdersPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className=" text-2xl font-semibold tracking-tight text-[#1C3516] sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#1C3516] sm:text-3xl">
             Customer Orders
           </h1>
           <p className="mt-1 text-sm text-stone-600">
@@ -279,16 +280,27 @@ export default function SuperadminOrdersPage() {
             shipment statuses.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void loadOrders()}
-          className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-xs font-semibold text-stone-800 shadow-2xs transition hover:border-[#1C3516]/40 hover:text-[#1C3516]"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
-      </div>
 
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/superadmin/dashboard/orders/overview"
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#1C3516] px-4 text-xs font-semibold text-white shadow-2xs transition hover:bg-[#152810]"
+          >
+            <LayoutDashboard className="h-3.5 w-3.5" />
+            View Overview
+          </Link>
+          <button
+            type="button"
+            onClick={() => void loadOrders()}
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-xs font-semibold text-stone-800 shadow-2xs transition hover:border-[#1C3516]/40 hover:text-[#1C3516]"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+            />
+            Refresh
+          </button>
+        </div>
+      </div>
       {/* KPI Summary */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-2xs">

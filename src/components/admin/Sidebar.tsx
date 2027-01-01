@@ -155,6 +155,8 @@ export default function Sidebar() {
           <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-stone-200/80 bg-[#FAF7F2] p-1">
             <Image
               src="/logo.png"
+              height={36}
+              width={36}
               alt="Trumate Group logo"
               className="h-full w-full object-contain"
             />
