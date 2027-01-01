@@ -18,6 +18,12 @@ type SendResetEmailParams = {
   resetUrl: string;
 };
 
+export type EmailAttachment = {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
+};
+
 export async function sendPasswordResetEmail({
   to,
   name,
@@ -102,6 +108,7 @@ export type SendOrderCreatedEmailParams = {
   notes?: string;
   items: OrderEmailItem[];
   shippingAddress: OrderEmailAddress;
+  attachments?: EmailAttachment[];
 };
 
 export async function sendOrderCreatedEmail({
@@ -119,6 +126,7 @@ export async function sendOrderCreatedEmail({
   notes,
   items,
   shippingAddress,
+  attachments,
 }: SendOrderCreatedEmailParams) {
   if (!to) return;
 
@@ -266,6 +274,7 @@ export async function sendOrderCreatedEmail({
         </div>
       </div>
     `,
+    ...(attachments?.length ? { attachments } : {}),
   });
 }
 
@@ -285,6 +294,7 @@ export type SendOrderStatusUpdatedEmailParams = {
     trackingCode?: string;
     updatedAt?: Date | string;
   };
+  attachments?: EmailAttachment[];
 };
 
 export async function sendOrderStatusUpdatedEmail({
@@ -297,6 +307,7 @@ export async function sendOrderStatusUpdatedEmail({
   paymentStatus,
   totalAmount,
   tracking,
+  attachments,
 }: SendOrderStatusUpdatedEmailParams) {
   if (!to) return;
 
@@ -397,5 +408,6 @@ export async function sendOrderStatusUpdatedEmail({
         </div>
       </div>
     `,
+    ...(attachments?.length ? { attachments } : {}),
   });
 }
