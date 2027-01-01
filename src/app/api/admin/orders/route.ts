@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/db";
+import "@/models/User";
 import Order from "@/models/Order";
 import { requirePermission } from "@/lib/auth";
 
