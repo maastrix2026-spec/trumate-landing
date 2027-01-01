@@ -7,8 +7,8 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock,
-  ExternalLink,
   Eye,
+  FileText,
   IndianRupee,
   LayoutDashboard,
   Loader2,
@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import OrderReceiptModal from "@/components/admin/OrderReceiptModal";
 
 type OrderStatus =
   | "Pending"
@@ -163,6 +164,7 @@ export default function SuperadminOrdersPage() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [paymentFilter, setPaymentFilter] = useState<string>("all");
+  const [receiptOpen, setReceiptOpen] = useState(false);
 
   // Inspector & fulfillment drawer
   const [selected, setSelected] = useState<AdminOrder | null>(null);
@@ -524,14 +526,14 @@ export default function SuperadminOrdersPage() {
                     >
                       {selected.status}
                     </span>
-                    <Link
-                      href={`/orders/${selected.id}`}
-                      target="_blank"
-                      className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-[#FAF9F5] px-2.5 py-0.5 text-xs font-medium text-stone-700 hover:border-[#1C3516]/40 hover:text-[#1C3516]"
+                    <button
+                      type="button"
+                      onClick={() => setReceiptOpen(true)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-stone-200 bg-[#FAF9F5] px-2.5 py-0.5 text-xs font-medium text-stone-700 hover:border-[#1C3516]/40 hover:text-[#1C3516]"
                     >
+                      <FileText className="h-3 w-3" />
                       Receipt
-                      <ExternalLink className="h-3 w-3" />
-                    </Link>
+                    </button>
                   </div>
                   <p className="mt-1 text-xs text-stone-500">
                     Placed {formatDate(selected.createdAt)} ·{" "}
@@ -714,6 +716,11 @@ export default function SuperadminOrdersPage() {
           </aside>
         </div>
       )}
+      <OrderReceiptModal
+  order={selected}
+  open={receiptOpen}
+  onClose={() => setReceiptOpen(false)}
+/>
     </div>
   );
 }
