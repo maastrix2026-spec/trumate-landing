@@ -7,6 +7,7 @@ import Order, { IOrderItem } from "@/models/Order";
 import Product, { IProduct } from "@/models/Product";
 import { sendOrderCreatedEmail } from "@/lib/mailer";
 import { recordOrderActivity } from "@/lib/orderActivity";
+import { buildOrderReceiptPdf } from "@/lib/receiptPdf";
 
 type IncomingCartItem = {
   productId: string; // Supports "<productId>" or "<productId>:<variantId>"
@@ -341,7 +342,54 @@ export async function POST(req: NextRequest) {
 
     const dispatchOrderEmail = async () => {
       try {
-        await sendOrderCreatedEmail(emailPayload);
+        let attachments:
+          | { filename: string; content: Buffer; contentType: string }[]
+          | undefined;
+
+        try {
+          const pdfBuffer = await buildOrderReceiptPdf({
+            orderNumber: order.orderNumber,
+            createdAt: order.createdAt ?? new Date(),
+            status: order.status,
+            paymentMethod: order.paymentMethod,
+            paymentStatus: order.paymentStatus,
+            currency: order.currency,
+            gstin: order.gstin,
+            notes: order.notes,
+            customerEmail: customer.email,
+            shippingAddress: order.shippingAddress,
+            items: orderItems.map((item) => ({
+              sku: item.sku,
+              name: item.name,
+              variantLabel: item.variantLabel,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              lineTotal: item.lineTotal,
+            })),
+            subtotal: order.subtotal,
+            shippingFee: order.shippingFee,
+            taxAmount: order.taxAmount,
+            totalAmount: order.totalAmount,
+          });
+
+          attachments = [
+            {
+              filename: `Receipt-${order.orderNumber}.pdf`,
+              content: pdfBuffer,
+              contentType: "application/pdf",
+            },
+          ];
+        } catch (pdfErr) {
+          console.error(
+            `Order receipt PDF generation failed for ${order.orderNumber}:`,
+            pdfErr,
+          );
+        }
+
+        await sendOrderCreatedEmail({
+          ...emailPayload,
+          ...(attachments ? { attachments } : {}),
+        });
       } catch (mailErr) {
         console.error(
           `Order confirmation email failed for ${order.orderNumber}:`,

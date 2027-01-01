@@ -5,6 +5,7 @@ import Order from "@/models/Order";
 import { requirePermission } from "@/lib/auth";
 import { sendOrderStatusUpdatedEmail } from "@/lib/mailer";
 import { recordOrderActivity } from "@/lib/orderActivity";
+import { buildOrderReceiptPdf } from "@/lib/receiptPdf";
 
 const ALLOWED_STATUSES = new Set([
   "Pending",
@@ -209,6 +210,44 @@ export async function PATCH(
         (statusChanged || paymentChanged || trackingActuallyChanged)
       ) {
         try {
+          let attachments:
+            | { filename: string; content: Buffer; contentType: string }[]
+            | undefined;
+
+          try {
+            const pdfBuffer = await buildOrderReceiptPdf({
+              orderNumber: updated.orderNumber,
+              createdAt: updated.createdAt ?? new Date(),
+              status: updated.status,
+              paymentMethod: updated.paymentMethod,
+              paymentStatus: updated.paymentStatus,
+              currency: updated.currency,
+              gstin: updated.gstin,
+              notes: updated.notes,
+              customerEmail: populatedUser.email,
+              shippingAddress: updated.shippingAddress,
+              tracking: updated.tracking,
+              items: updated.items ?? [],
+              subtotal: updated.subtotal,
+              shippingFee: updated.shippingFee,
+              taxAmount: updated.taxAmount,
+              totalAmount: updated.totalAmount,
+            });
+
+            attachments = [
+              {
+                filename: `Receipt-${updated.orderNumber}.pdf`,
+                content: pdfBuffer,
+                contentType: "application/pdf",
+              },
+            ];
+          } catch (pdfErr) {
+            console.error(
+              `Order receipt PDF generation failed for ${updated.orderNumber}:`,
+              pdfErr,
+            );
+          }
+
           await sendOrderStatusUpdatedEmail({
             to: populatedUser.email,
             customerName: populatedUser.name,
@@ -219,6 +258,7 @@ export async function PATCH(
             paymentStatus: updated.paymentStatus,
             totalAmount: updated.totalAmount,
             tracking: updated.tracking,
+            ...(attachments ? { attachments } : {}),
           });
         } catch (mailErr) {
           console.error(
