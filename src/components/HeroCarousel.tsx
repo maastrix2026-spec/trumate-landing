@@ -219,6 +219,8 @@ export default function HeroCarousel() {
                       src={slide.image}
                       alt={slide.title}
                       draggable={false}
+                      height={400}
+                      width={400}
                       className="max-h-[240px] sm:max-h-[320px] md:max-h-[400px] lg:max-h-[480px] w-auto object-contain drop-shadow-xl transition-transform duration-700 hover:scale-105 pointer-events-none"
                     />
                   </div>

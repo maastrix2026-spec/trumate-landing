@@ -34,6 +34,8 @@ export default function DealsSection() {
               <Image
                 src="/garbage-bag.jpg"
                 alt="Compostable Garbage Bags Bulk Pack"
+                height={400}
+                width={400}
                 className="w-full h-full object-cover object-top opacity-80"
               />
             </div>
@@ -69,6 +71,8 @@ export default function DealsSection() {
             <div className="absolute inset-0 bg-stone-800 transition-transform duration-700 group-hover:scale-105">
               <Image
                 src="/carrybag.jpeg"
+                height={400}
+                width={400}
                 alt="Eco-Friendly Compostable Carry Bags"
                 className="w-full h-full object-cover object-center opacity-80"
               />

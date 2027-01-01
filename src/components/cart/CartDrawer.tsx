@@ -162,6 +162,8 @@ export default function CartDrawer() {
                       <Image
                         src={item.image}
                         alt={item.name}
+                        height={80}
+                        width={80}
                         className="size-20 shrink-0 rounded-xl border border-stone-100 bg-stone-100 object-cover"
                       />
                     ) : (

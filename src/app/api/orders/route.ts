@@ -1,4 +1,4 @@
-import {after, NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import mongoose from "mongoose";
 import connectDB from "@/lib/db";
@@ -6,6 +6,7 @@ import { getSessionCustomer } from "@/lib/user-auth";
 import Order, { IOrderItem } from "@/models/Order";
 import Product, { IProduct } from "@/models/Product";
 import { sendOrderCreatedEmail } from "@/lib/mailer";
+import { recordOrderActivity } from "@/lib/orderActivity";
 
 type IncomingCartItem = {
   productId: string; // Supports "<productId>" or "<productId>:<variantId>"
@@ -44,7 +45,7 @@ export async function GET() {
     console.error("GET /api/orders error:", err);
     return NextResponse.json(
       { error: "Failed to load orders." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -55,7 +56,7 @@ export async function POST(req: NextRequest) {
     if (!customer) {
       return NextResponse.json(
         { error: "Please sign in to place an order." },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -71,11 +72,11 @@ export async function POST(req: NextRequest) {
     if (items.length === 0) {
       return NextResponse.json(
         { error: "Your cart is empty." },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    console.log("Shipping Address",shippingAddress);
+    console.log("Shipping Address", shippingAddress);
 
     if (
       !shippingAddress?.fullName ||
@@ -87,7 +88,7 @@ export async function POST(req: NextRequest) {
     ) {
       return NextResponse.json(
         { error: "Complete delivery address is required." },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -99,13 +100,10 @@ export async function POST(req: NextRequest) {
       if (!entry?.productId || !Number.isFinite(qty) || qty < 1) {
         return NextResponse.json(
           { error: "Invalid cart item quantity." },
-          { status: 400 }
+          { status: 400 },
         );
       }
-      qtyByKey.set(
-        entry.productId,
-        (qtyByKey.get(entry.productId) ?? 0) + qty
-      );
+      qtyByKey.set(entry.productId, (qtyByKey.get(entry.productId) ?? 0) + qty);
     }
 
     const parsedEntries = Array.from(qtyByKey.entries()).map(
@@ -113,11 +111,11 @@ export async function POST(req: NextRequest) {
         compositeId,
         quantity,
         ...parseCartProductId(compositeId),
-      })
+      }),
     );
 
     const productIds = Array.from(
-      new Set(parsedEntries.map((e) => e.productObjectId))
+      new Set(parsedEntries.map((e) => e.productObjectId)),
     ).filter((id) => mongoose.Types.ObjectId.isValid(id));
 
     const products = await Product.find({
@@ -139,18 +137,18 @@ export async function POST(req: NextRequest) {
       if (!product) {
         return NextResponse.json(
           { error: "One or more items are no longer available." },
-          { status: 400 }
+          { status: 400 },
         );
       }
 
       if (entry.variantId) {
         const variant = product.variants?.find(
-          (v) => String(v._id) === entry.variantId
+          (v) => String(v._id) === entry.variantId,
         );
         if (!variant) {
           return NextResponse.json(
             { error: `Selected variant not found for ${product.name}.` },
-            { status: 400 }
+            { status: 400 },
           );
         }
         if (variant.stock < entry.quantity) {
@@ -158,7 +156,7 @@ export async function POST(req: NextRequest) {
             {
               error: `Insufficient stock for ${product.name} (${variant.label}).`,
             },
-            { status: 409 }
+            { status: 409 },
           );
         }
 
@@ -198,7 +196,7 @@ export async function POST(req: NextRequest) {
         if (product.stock < entry.quantity) {
           return NextResponse.json(
             { error: `Insufficient stock for ${product.name}.` },
-            { status: 409 }
+            { status: 409 },
           );
         }
 
@@ -239,13 +237,13 @@ export async function POST(req: NextRequest) {
                 $inc: {
                   "variants.$.stock": Math.abs(
                     Number(
-                      (prev.update as { $inc: { stock: number } }).$inc.stock
-                    )
+                      (prev.update as { $inc: { stock: number } }).$inc.stock,
+                    ),
                   ),
                   stock: Math.abs(
                     Number(
-                      (prev.update as { $inc: { stock: number } }).$inc.stock
-                    )
+                      (prev.update as { $inc: { stock: number } }).$inc.stock,
+                    ),
                   ),
                 },
               }
@@ -253,19 +251,19 @@ export async function POST(req: NextRequest) {
                 $inc: {
                   stock: Math.abs(
                     Number(
-                      (prev.update as { $inc: { stock: number } }).$inc.stock
-                    )
+                      (prev.update as { $inc: { stock: number } }).$inc.stock,
+                    ),
                   ),
                 },
               };
           await Product.updateOne(
             { _id: (prev.filter as { _id: unknown })._id },
-            rollbackUpdate
+            rollbackUpdate,
           ).catch(() => null);
         }
         return NextResponse.json(
           { error: `Stock changed while placing order for ${d.label}.` },
-          { status: 409 }
+          { status: 409 },
         );
       }
       appliedDeductions.push(d);
@@ -285,7 +283,9 @@ export async function POST(req: NextRequest) {
         fullName: String(shippingAddress.fullName).trim(),
         phone: String(shippingAddress.phone).trim(),
         line1: String(shippingAddress.line1).trim(),
-        line2: shippingAddress.line2 ? String(shippingAddress.line2).trim() : "",
+        line2: shippingAddress.line2
+          ? String(shippingAddress.line2).trim()
+          : "",
         city: String(shippingAddress.city).trim(),
         state: String(shippingAddress.state).trim(),
         postalCode: String(shippingAddress.postalCode).trim(),
@@ -301,6 +301,18 @@ export async function POST(req: NextRequest) {
       status: "Confirmed",
       notes: notes || undefined,
       gstin: gstin || undefined,
+    });
+
+    await recordOrderActivity({
+      orderId: order._id,
+      orderNumber: order.orderNumber,
+      action: "CREATED",
+      actorType: "customer",
+      actorId: customer.id,
+      actorEmail: customer.email,
+      to: order.status,
+      note: `Payment: ${order.paymentMethod} (${order.paymentStatus})`,
+      meta: { totalAmount: order.totalAmount, itemCount: orderItems.length },
     });
 
     const emailPayload = {
@@ -333,7 +345,7 @@ export async function POST(req: NextRequest) {
       } catch (mailErr) {
         console.error(
           `Order confirmation email failed for ${order.orderNumber}:`,
-          mailErr
+          mailErr,
         );
       }
     };
@@ -350,13 +362,13 @@ export async function POST(req: NextRequest) {
         orderNumber: order.orderNumber,
         order,
       },
-      { status: 201 }
+      { status: 201 },
     );
   } catch (err) {
     console.error("POST /api/orders error:", err);
     return NextResponse.json(
       { error: "Failed to place order." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
